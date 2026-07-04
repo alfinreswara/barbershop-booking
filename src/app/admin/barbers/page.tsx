@@ -1,0 +1,148 @@
+'use client';
+
+import { Navbar } from '@/components/Navbar';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ArrowLeft, Plus, Pencil, Star } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
+import { toast } from 'sonner';
+import Link from 'next/link';
+
+export default function AdminBarbersPage() {
+  const [barbers, setBarbers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editId, setEditId] = useState('');
+  const [form, setForm] = useState({ name: '', bio: '', specialities: '' as string, is_active: true });
+
+  const fetchBarbers = async () => {
+    const res = await apiFetch('/api/barbers');
+    if (res.data) setBarbers(res.data as any[]);
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchBarbers(); }, []);
+
+  const handleSave = async () => {
+    if (!form.name) { toast.error('Nama wajib diisi'); return; }
+
+    const specialities = form.specialities.split(',').map((s) => s.trim()).filter(Boolean);
+
+    if (editId) {
+      const res = await apiFetch(`/api/barbers/${editId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: form.name, bio: form.bio, specialities, is_active: form.is_active }),
+      });
+      if (res.success) { toast.success('Barber diupdate'); fetchBarbers(); setDialogOpen(false); }
+      else toast.error(res.error?.message || 'Gagal');
+    } else {
+      const res = await apiFetch('/api/barbers', {
+        method: 'POST',
+        body: JSON.stringify({ name: form.name, bio: form.bio, specialities }),
+      });
+      if (res.success) { toast.success('Barber ditambahkan'); fetchBarbers(); setDialogOpen(false); }
+      else toast.error(res.error?.message || 'Gagal');
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-muted/30">
+      <Navbar />
+      <div className="container mx-auto px-4 py-8 flex-1 max-w-4xl">
+        <div className="flex items-center gap-3 mb-6">
+          <Button asChild variant="ghost" size="icon">
+            <Link href="/admin"><ArrowLeft className="h-5 w-5" /></Link>
+          </Button>
+          <h1 className="text-2xl font-bold flex-1">Kelola Barber</h1>
+          <Button className="bg-amber-600 hover:bg-amber-700" onClick={() => { setEditId(''); setForm({ name: '', bio: '', specialities: '', is_active: true }); setDialogOpen(true); }}>
+            <Plus className="mr-2 h-4 w-4" /> Tambah Barber
+          </Button>
+        </div>
+
+        <div className="grid gap-4">
+          {barbers.map((barber) => (
+            <Card key={barber.id}>
+              <CardContent className="p-4 flex items-center gap-4">
+                <Avatar className="h-14 w-14">
+                  <AvatarFallback className="bg-amber-100 text-amber-800 text-lg font-bold">
+                    {barber.name?.[0]}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold">{barber.name}</h3>
+                    {!barber.is_active && <Badge variant="outline" className="text-xs text-red-500">Nonaktif</Badge>}
+                  </div>
+                  <p className="text-sm text-muted-foreground">{barber.bio || '-'}</p>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="flex items-center gap-1 text-sm text-amber-500">
+                      <Star className="h-3.5 w-3.5 fill-current" />
+                      {barber.avg_rating?.toFixed(1)} ({barber.total_reviews})
+                    </span>
+                    <div className="flex gap-1">
+                      {(barber.specialities || []).map((s: string) => (
+                        <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => {
+                  setEditId(barber.id);
+                  setForm({
+                    name: barber.name,
+                    bio: barber.bio || '',
+                    specialities: (barber.specialities || []).join(', '),
+                    is_active: barber.is_active,
+                  });
+                  setDialogOpen(true);
+                }}>
+                  <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{editId ? 'Edit Barber' : 'Tambah Barber'}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Nama *</Label>
+                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Bio</Label>
+                <Textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} rows={2} />
+              </div>
+              <div className="space-y-2">
+                <Label>Spesialisasi (pisahkan koma)</Label>
+                <Input value={form.specialities} onChange={(e) => setForm({ ...form, specialities: e.target.value })} placeholder="Fade, Pompadour, Beard" />
+              </div>
+              {editId && (
+                <div className="flex items-center justify-between">
+                  <Label>Aktif</Label>
+                  <Switch checked={form.is_active} onCheckedChange={(v) => setForm({ ...form, is_active: v })} />
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">Batal</Button></DialogClose>
+              <Button className="bg-amber-600 hover:bg-amber-700" onClick={handleSave}>Simpan</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}
