@@ -1,18 +1,15 @@
-// Database types matching the Supabase schema
-
-export type UserRole = 'customer' | 'barber' | 'admin';
-export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
-export type NotificationChannel = 'whatsapp' | 'email' | 'push';
-export type NotificationStatus = 'sent' | 'failed' | 'pending';
+/**
+ * Centralized database entity types
+ * Keep this in sync with Supabase schema
+ */
 
 export interface User {
   id: string;
-  auth_id: string;
   email: string;
-  phone: string | null;
+  phone?: string;
   full_name: string;
-  avatar_url: string | null;
-  role: UserRole;
+  avatar_url?: string;
+  role: 'customer' | 'barber' | 'admin';
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -20,14 +17,15 @@ export interface User {
 
 export interface Barber {
   id: string;
-  user_id: string | null;
+  user_id: string;
   name: string;
-  bio: string | null;
+  bio?: string;
   specialities: string[];
-  photo_url: string | null;
+  photo_url?: string;
   is_active: boolean;
   avg_rating: number;
   total_reviews: number;
+  barber_schedules?: BarberSchedule[];
   created_at: string;
   updated_at: string;
 }
@@ -35,66 +33,49 @@ export interface Barber {
 export interface BarberSchedule {
   id: string;
   barber_id: string;
-  day_of_week: number;
-  start_time: string;
-  end_time: string;
+  day_of_week: number; // 0-6 (Sunday-Saturday)
+  start_time: string; // HH:MM
+  end_time: string; // HH:MM
   is_working: boolean;
 }
 
 export interface BarberTimeOff {
   id: string;
   barber_id: string;
-  date: string;
-  reason: string | null;
+  date: string; // YYYY-MM-DD
+  reason?: string;
   created_at: string;
 }
 
 export interface Service {
   id: string;
   name: string;
-  description: string | null;
+  description?: string;
   price: number;
   duration_min: number;
-  category: string | null;
-  image_url: string | null;
+  category?: string;
+  image_url?: string;
   is_active: boolean;
   sort_order: number;
   created_at: string;
   updated_at: string;
 }
 
-export interface ShopSettings {
-  id: string;
-  shop_name: string;
-  address: string | null;
-  phone: string | null;
-  email: string | null;
-  logo_url: string | null;
-  buffer_time_min: number;
-  mon_open: string | null; mon_close: string | null; mon_is_open: boolean;
-  tue_open: string | null; tue_close: string | null; tue_is_open: boolean;
-  wed_open: string | null; wed_close: string | null; wed_is_open: boolean;
-  thu_open: string | null; thu_close: string | null; thu_is_open: boolean;
-  fri_open: string | null; fri_close: string | null; fri_is_open: boolean;
-  sat_open: string | null; sat_close: string | null; sat_is_open: boolean;
-  sun_open: string | null; sun_close: string | null; sun_is_open: boolean;
-  updated_at: string;
-}
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 
 export interface Booking {
   id: string;
   booking_number: string;
   customer_id: string;
   barber_id: string;
-  start_time: string;
-  end_time: string;
+  start_time: string; // ISO 8601 timestamp
+  end_time: string; // ISO 8601 timestamp
   status: BookingStatus;
   total_price: number;
-  total_duration: number;
-  notes: string | null;
-  cancel_reason: string | null;
-  cancelled_by: string | null;
-  reschedule_count: number;
+  total_duration: number; // minutes
+  notes?: string;
+  cancel_reason?: string;
+  cancelled_by?: string;
   reminder_h1_sent: boolean;
   reminder_2h_sent: boolean;
   review_sent: boolean;
@@ -105,10 +86,10 @@ export interface Booking {
 export interface BookingService {
   id: string;
   booking_id: string;
-  service_id: string | null;
-  service_name: string;
+  service_id: string;
   price: number;
-  duration: number;
+  duration: number; // minutes
+  service?: Service; // eager loaded
 }
 
 export interface Review {
@@ -116,54 +97,53 @@ export interface Review {
   booking_id: string;
   customer_id: string;
   barber_id: string;
-  rating: number;
-  comment: string | null;
-  photo_urls: string[];
+  rating: number; // 1-5
+  comment?: string;
+  photo_urls?: string[];
   is_visible: boolean;
   created_at: string;
 }
 
+export interface ShopSettings {
+  id: string;
+  shop_name: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  logo_url?: string;
+  buffer_time_min: number;
+  // Operating hours - key format: '{day}_open', '{day}_close', '{day}_is_open'
+  mon_open?: string;
+  mon_close?: string;
+  mon_is_open: boolean;
+  tue_open?: string;
+  tue_close?: string;
+  tue_is_open: boolean;
+  wed_open?: string;
+  wed_close?: string;
+  wed_is_open: boolean;
+  thu_open?: string;
+  thu_close?: string;
+  thu_is_open: boolean;
+  fri_open?: string;
+  fri_close?: string;
+  fri_is_open: boolean;
+  sat_open?: string;
+  sat_close?: string;
+  sat_is_open: boolean;
+  sun_open?: string;
+  sun_close?: string;
+  sun_is_open: boolean;
+  updated_at: string;
+}
+
 export interface NotificationLog {
   id: string;
-  booking_id: string | null;
-  recipient_id: string | null;
-  channel: NotificationChannel;
-  type: string;
-  status: NotificationStatus;
-  payload: Record<string, unknown>;
+  booking_id?: string;
+  recipient_id: string;
+  channel: 'whatsapp' | 'email' | 'push';
+  type: string; // 'booking_confirmed', 'reminder_h1', etc.
+  status: 'sent' | 'failed' | 'pending';
+  payload: Record<string, any>;
   sent_at: string;
 }
-
-// Joined types for API responses
-export interface BookingWithDetails extends Booking {
-  customer?: User;
-  barber?: Barber;
-  services?: BookingService[];
-  review?: Review | null;
-}
-
-export interface BarberWithSchedule extends Barber {
-  schedules?: BarberSchedule[];
-  reviews?: Review[];
-}
-
-export interface DashboardStats {
-  todayBookings: number;
-  todayRevenue: number;
-  pendingBookings: number;
-  completedToday: number;
-  totalCustomers: number;
-  totalBookings: number;
-}
-
-// API response format
-export interface ApiResponse<T = unknown> {
-  success: boolean;
-  data: T | null;
-  error: { code: string; message: string; details?: Record<string, unknown> } | null;
-  meta?: { page?: number; per_page?: number; total?: number };
-}
-
-// Day helpers
-export const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
-export const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
