@@ -145,9 +145,12 @@ Deploy to Vercel, Railway, or any Node.js host.
 
 Every item here has bitten this project at least once, or fails silently.
 
-- [ ] **Set the env vars on the host.** `.env.local` is not deployed. Missing
-      Supabase keys fail loudly at first request; missing notification keys just
-      skip that channel without complaint.
+- [ ] **Set the env vars on the host — do this first.** `.env.local` is not
+      deployed. Without `NEXT_PUBLIC_SUPABASE_URL` and
+      `NEXT_PUBLIC_SUPABASE_ANON_KEY` the **build fails**, not just the app:
+      pages are prerendered, and prerendering constructs the Supabase client.
+      Missing notification keys are harmless by comparison — that channel is
+      simply skipped.
 - [ ] **`NEXT_PUBLIC_APP_URL` = the real origin.** Password-reset links are
       built from it. It falls back to the request origin rather than localhost,
       but set it explicitly if the app sits behind a proxy.
