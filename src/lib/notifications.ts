@@ -128,7 +128,7 @@ function textToHtml(text: string): string {
  * attempted in parallel — awaiting them in sequence added the WhatsApp timeout
  * to the email timeout on the request's critical path.
  */
-export async function notifyCustomer(params: {
+export async function notifyRecipient(params: {
   bookingId: string;
   recipient: { id: string; phone?: string | null; email?: string | null };
   type: string;
@@ -170,6 +170,48 @@ export async function notifyCustomer(params: {
   }
 
   await Promise.all(attempts);
+}
+
+/**
+ * Notify the barber assigned to a booking, if their row is linked to an
+ * account. A barber's day changes when a booking lands, moves or disappears,
+ * and until now nothing told them — they had to open /barber and compare.
+ *
+ * Silently does nothing for an unlinked barber: there is no one to reach.
+ */
+export async function notifyBarber(params: {
+  bookingId: string;
+  barberId: string;
+  type: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  const { bookingId, barberId, type, subject, message } = params;
+
+  try {
+    const admin = createAdminClient();
+    const { data: barber } = await admin
+      .from('barbers')
+      .select('user_id, users:user_id(id, phone, email)')
+      .eq('id', barberId)
+      .maybeSingle();
+
+    const account = barber?.users as
+      | { id?: string; phone?: string | null; email?: string | null }
+      | null;
+
+    if (!account?.id) return;
+
+    await notifyRecipient({
+      bookingId,
+      recipient: { id: account.id, phone: account.phone, email: account.email },
+      type,
+      subject,
+      message,
+    });
+  } catch (e) {
+    logger.warn('Barber notification failed', { type, error: String(e) });
+  }
 }
 
 // =============================================
@@ -259,6 +301,40 @@ Halo ${data.customerName}, booking ${data.bookingNumber} berhasil dijadwalkan ul
 Jadwal baru: ${data.newSchedule}
 
 Sampai jumpa! 💈`;
+}
+
+/** Sent to the barber, not the customer — their day just changed. */
+export function barberScheduleMessage(data: {
+  barberName: string;
+  event: 'created' | 'cancelled' | 'rescheduled';
+  customerName: string;
+  services?: string;
+  date: string;
+  time: string;
+  bookingNumber: string;
+}) {
+  const heading = {
+    created: '🆕 Booking Baru',
+    cancelled: '❌ Booking Dibatalkan',
+    rescheduled: '📅 Booking Dijadwalkan Ulang',
+  }[data.event];
+
+  const intro = {
+    created: 'Ada booking baru untuk kamu.',
+    cancelled: 'Satu booking di jadwalmu dibatalkan.',
+    rescheduled: 'Satu booking di jadwalmu dipindah.',
+  }[data.event];
+
+  return `${heading}
+
+Halo ${data.barberName}, ${intro}
+
+📋 Detail:
+• Pelanggan: ${data.customerName}${data.services ? `\n• Layanan: ${data.services}` : ''}
+• Tanggal: ${data.date}
+• Jam: ${data.time}
+
+No. Booking: ${data.bookingNumber}`;
 }
 
 export function reviewRequestMessage(data: {

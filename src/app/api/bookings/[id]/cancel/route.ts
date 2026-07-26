@@ -14,10 +14,14 @@ import {
 } from '@/lib/validation';
 import {
   triggerN8nWebhook,
-  notifyCustomer,
+  notifyRecipient,
+  notifyBarber,
   bookingCancelledMessage,
+  barberScheduleMessage,
 } from '@/lib/notifications';
 import { logBooking, logger } from '@/lib/logger';
+import { format } from 'date-fns';
+import { id as localeId } from 'date-fns/locale';
 
 // PATCH /api/bookings/:id/cancel — Cancel booking (customer or admin)
 export async function PATCH(
@@ -117,7 +121,7 @@ export async function PATCH(
     // Only when an admin cancels — a customer cancelling their own booking does
     // not need to be told about it.
     if (user.role === 'admin' && customer) {
-      await notifyCustomer({
+      await notifyRecipient({
         bookingId: id,
         recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
         type: 'booking_cancelled_by_admin',
@@ -129,6 +133,24 @@ export async function PATCH(
         }),
       });
     }
+
+    // The barber is told either way — a freed slot is news to them regardless
+    // of who cancelled.
+    const start = new Date(booking.start_time);
+    await notifyBarber({
+      bookingId: id,
+      barberId: booking.barber_id,
+      type: 'barber_booking_cancelled',
+      subject: `Booking ${booking.booking_number} dibatalkan`,
+      message: barberScheduleMessage({
+        barberName: 'Barber',
+        event: 'cancelled',
+        customerName: customer?.full_name || 'Pelanggan',
+        date: format(start, 'dd MMMM yyyy', { locale: localeId }),
+        time: format(start, 'HH:mm'),
+        bookingNumber: booking.booking_number,
+      }),
+    });
 
     return jsonResponse(data);
   } catch (e) {

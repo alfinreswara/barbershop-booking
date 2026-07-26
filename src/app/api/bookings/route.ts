@@ -11,8 +11,10 @@ import {
 } from '@/lib/api-helpers';
 import {
   triggerN8nWebhook,
-  notifyCustomer,
+  notifyRecipient,
+  notifyBarber,
   bookingConfirmedMessage,
+  barberScheduleMessage,
 } from '@/lib/notifications';
 import {
   createBookingSchema,
@@ -20,6 +22,7 @@ import {
   type CreateBookingInput,
 } from '@/lib/validation';
 import { acquireSlotLock, isSlotConflictDbError } from '@/lib/db/locks';
+import { checkBookingWindow } from '@/lib/db/availability';
 import { logBooking, logger } from '@/lib/logger';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
@@ -96,6 +99,13 @@ export async function POST(request: NextRequest) {
       }
 
       for (const candidate of candidates || []) {
+        const window = await checkBookingWindow({
+          barberId: candidate.id,
+          start: startDate,
+          end: endDate,
+        });
+        if (!window.available) continue;
+
         const free = await acquireSlotLock(
           candidate.id,
           startDate.toISOString(),
@@ -127,6 +137,18 @@ export async function POST(request: NextRequest) {
       }
       if (!found || !found.is_active) {
         return errorResponse('NOT_FOUND', 'Barber tidak ditemukan atau nonaktif', 404);
+      }
+
+      // Opening hours, working hours, time off. The slot list already hides
+      // these, but the endpoint has to enforce them: a stale tab or a direct
+      // request would otherwise book outside business hours entirely.
+      const window = await checkBookingWindow({
+        barberId: found.id,
+        start: startDate,
+        end: endDate,
+      });
+      if (!window.available) {
+        return errorResponse(window.code, window.reason, 400);
       }
 
       // App-layer overlap pre-check (includes buffer)
@@ -225,7 +247,7 @@ export async function POST(request: NextRequest) {
       logger.warn('n8n webhook failed after booking create', { error: String(e) });
     }
 
-    await notifyCustomer({
+    await notifyRecipient({
       bookingId: booking.id,
       recipient: user,
       type: 'booking_created',
@@ -237,6 +259,22 @@ export async function POST(request: NextRequest) {
         date: format(startDate, 'dd MMMM yyyy', { locale: localeId }),
         time: format(startDate, 'HH:mm'),
         totalPrice: formatPrice(totalPrice),
+        bookingNumber,
+      }),
+    });
+
+    await notifyBarber({
+      bookingId: booking.id,
+      barberId: barber.id,
+      type: 'barber_booking_created',
+      subject: `Booking baru ${bookingNumber}`,
+      message: barberScheduleMessage({
+        barberName: barber.name || 'Barber',
+        event: 'created',
+        customerName: user.full_name,
+        services: services.map((s) => s.name).join(', '),
+        date: format(startDate, 'dd MMMM yyyy', { locale: localeId }),
+        time: format(startDate, 'HH:mm'),
         bookingNumber,
       }),
     });

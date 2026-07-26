@@ -8,11 +8,6 @@ import { logger } from '../logger';
 
 const ACTIVE_STATUSES = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'] as const;
 
-export type SlotAvailabilityResult = {
-  available: boolean;
-  reason?: string;
-};
-
 /**
  * True if two half-open intervals [aStart, aEnd) and [bStart, bEnd) overlap.
  */
@@ -141,70 +136,6 @@ export async function acquireSlotLock(
     return true;
   } catch (error) {
     logger.error('Failed to acquire slot lock', error);
-    throw error;
-  }
-}
-
-/**
- * Full availability check: time-off, weekly schedule, and booking conflicts.
- */
-export async function isSlotAvailable(
-  barberId: string,
-  date: string, // YYYY-MM-DD
-  startTime: string, // HH:MM
-  endTime: string, // HH:MM
-  bufferMinutes: number = 10
-): Promise<SlotAvailabilityResult> {
-  try {
-    const admin = createAdminClient();
-
-    // 1. Time off
-    const { data: timeOff } = await admin
-      .from('barber_time_off')
-      .select('id')
-      .eq('barber_id', barberId)
-      .eq('date', date)
-      .limit(1);
-
-    if (timeOff && timeOff.length > 0) {
-      return { available: false, reason: 'Barber tidak tersedia pada tanggal ini' };
-    }
-
-    // 2. Weekly schedule
-    const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
-    const { data: schedule } = await admin
-      .from('barber_schedules')
-      .select('*')
-      .eq('barber_id', barberId)
-      .eq('day_of_week', dayOfWeek)
-      .maybeSingle();
-
-    if (!schedule || !schedule.is_working) {
-      return { available: false, reason: 'Barber tidak bekerja di hari ini' };
-    }
-
-    if (startTime < schedule.start_time || endTime > schedule.end_time) {
-      return { available: false, reason: 'Waktu diluar jam kerja barber' };
-    }
-
-    // 3. Booking conflicts (with buffer)
-    const startIso = new Date(`${date}T${startTime}:00`).toISOString();
-    const endIso = new Date(`${date}T${endTime}:00`).toISOString();
-
-    const conflict = await hasBookingOverlap({
-      barberId,
-      startTime: startIso,
-      endTime: endIso,
-      bufferMinutes,
-    });
-
-    if (conflict) {
-      return { available: false, reason: 'Ada booking lain pada waktu ini' };
-    }
-
-    return { available: true };
-  } catch (error) {
-    logger.error('Error checking slot availability', error);
     throw error;
   }
 }

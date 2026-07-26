@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { jsonResponse, errorResponse, getAdminClient, handleError } from '@/lib/api-helpers';
-import { notifyCustomer, reminderMessage } from '@/lib/notifications';
+import { notifyRecipient, reminderMessage } from '@/lib/notifications';
 import { getEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { format } from 'date-fns';
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
         if (count && count > 0) continue;
 
         const start = new Date(booking.start_time);
-        await notifyCustomer({
+        await notifyRecipient({
           bookingId: booking.id,
           recipient: { id: customer.id, phone: customer.phone, email: customer.email },
           type: reminder.logType,

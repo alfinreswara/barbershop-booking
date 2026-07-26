@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { jsonResponse, errorResponse, getAdminClient, handleError } from '@/lib/api-helpers';
 import { slotAvailabilitySchema, validateQuery } from '@/lib/validation';
 import { rangesOverlap } from '@/lib/db/locks';
+import { timeToMinutes } from '@/lib/db/availability';
 import { logger } from '@/lib/logger';
 import { addMinutes, parseISO, format, isBefore, isEqual } from 'date-fns';
 
@@ -15,8 +16,10 @@ import { addMinutes, parseISO, format, isBefore, isEqual } from 'date-fns';
  * `'09:00' > '09:00:00'` is false lexicographically, which is not the intent.
  */
 function toTimeOfDay(value: string): string {
-  const [h = '00', m = '00', s = '00'] = value.split(':');
-  return `${h.padStart(2, '0')}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`;
+  const minutes = timeToMinutes(value);
+  const h = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const m = String(minutes % 60).padStart(2, '0');
+  return `${h}:${m}:00`;
 }
 
 // GET /api/slots/available?date=2026-07-15&barber_id=uuid&service_ids=uuid1,uuid2

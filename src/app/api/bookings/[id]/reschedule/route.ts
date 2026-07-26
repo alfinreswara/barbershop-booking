@@ -9,14 +9,17 @@ import {
 } from '@/lib/api-helpers';
 import {
   triggerN8nWebhook,
-  notifyCustomer,
+  notifyRecipient,
+  notifyBarber,
   bookingRescheduledMessage,
+  barberScheduleMessage,
 } from '@/lib/notifications';
 import {
   rescheduleBookingSchema,
   validateRequest,
 } from '@/lib/validation';
 import { acquireSlotLock, isSlotConflictDbError } from '@/lib/db/locks';
+import { checkBookingWindow } from '@/lib/db/availability';
 import { logBooking, logger } from '@/lib/logger';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
@@ -77,6 +80,17 @@ export async function PATCH(
       .maybeSingle();
     const bufferMinutes = settings?.buffer_time_min ?? 10;
 
+    // Same authority as on create — rescheduling must not be a way around
+    // opening hours.
+    const window = await checkBookingWindow({
+      barberId: booking.barber_id,
+      start: newStart,
+      end: newEnd,
+    });
+    if (!window.available) {
+      return errorResponse(window.code, window.reason, 400);
+    }
+
     const slotFree = await acquireSlotLock(
       booking.barber_id,
       newStart.toISOString(),
@@ -133,7 +147,7 @@ export async function PATCH(
     } | null;
 
     if (customer) {
-      await notifyCustomer({
+      await notifyRecipient({
         bookingId: id,
         recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
         type: 'booking_rescheduled',
@@ -145,6 +159,21 @@ export async function PATCH(
         }),
       });
     }
+
+    await notifyBarber({
+      bookingId: id,
+      barberId: booking.barber_id,
+      type: 'barber_booking_rescheduled',
+      subject: `Booking ${booking.booking_number} dipindah`,
+      message: barberScheduleMessage({
+        barberName: 'Barber',
+        event: 'rescheduled',
+        customerName: customer?.full_name || 'Pelanggan',
+        date: format(newStart, 'dd MMMM yyyy', { locale: localeId }),
+        time: format(newStart, 'HH:mm'),
+        bookingNumber: booking.booking_number,
+      }),
+    });
 
     return jsonResponse(data);
   } catch (e) {

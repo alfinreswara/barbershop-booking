@@ -7,7 +7,6 @@ import {
   isUser,
   handleError,
 } from '@/lib/api-helpers';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateRequest } from '@/lib/validation';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
@@ -17,16 +16,36 @@ const timeOffSchema = z.object({
   reason: z.string().max(500).optional().nullable(),
 });
 
-// GET /api/barbers/:id/time-off
+// GET /api/barbers/:id/time-off — staff only
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  // Was unauthenticated, exposing every barber's days off to anyone. Customers
+  // never need this — /api/slots/available already accounts for time off when
+  // it builds the slot list.
+  const auth = await requireRole(['barber', 'admin']);
+  if (!isUser(auth)) return auth;
+
   try {
     const { id } = await params;
-    const supabase = await createServerSupabaseClient();
+    // `barber_time_off` has an RLS policy for the owning barber but none for
+    // admins, so the request-scoped client returns an empty list to them.
+    // Ownership is enforced below instead.
+    const admin = getAdminClient();
 
-    const { data, error } = await supabase
+    if (auth.role === 'barber') {
+      const { data: barber } = await admin
+        .from('barbers')
+        .select('id')
+        .eq('id', id)
+        .eq('user_id', auth.id)
+        .maybeSingle();
+
+      if (!barber) return errorResponse('FORBIDDEN', 'Bukan data barber ini', 403);
+    }
+
+    const { data, error } = await admin
       .from('barber_time_off')
       .select('*')
       .eq('barber_id', id)

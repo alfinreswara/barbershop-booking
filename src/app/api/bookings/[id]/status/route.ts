@@ -13,7 +13,7 @@ import {
 } from '@/lib/validation';
 import {
   triggerN8nWebhook,
-  notifyCustomer,
+  notifyRecipient,
   bookingCancelledMessage,
   reviewRequestMessage,
 } from '@/lib/notifications';
@@ -110,7 +110,7 @@ export async function PATCH(
     const barberName = (booking.barbers as { name?: string } | null)?.name;
 
     if (status === 'CANCELLED' && customer) {
-      await notifyCustomer({
+      await notifyRecipient({
         bookingId: id,
         recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
         type: 'booking_cancelled_by_admin',
@@ -125,7 +125,7 @@ export async function PATCH(
 
     // Ask for a review once the visit is done.
     if (status === 'COMPLETED' && customer) {
-      await notifyCustomer({
+      await notifyRecipient({
         bookingId: id,
         recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
         type: 'review_request',

@@ -179,6 +179,18 @@ retried run will not message anyone twice.
 The endpoint requires `Authorization: Bearer $CRON_SECRET`. With no secret
 configured it returns 503 rather than running unauthenticated.
 
+## 🕐 Opening hours are enforced server-side
+
+`src/lib/db/availability.ts` checks every booking and reschedule against shop
+hours, the barber's weekly schedule, and time off — rejecting with
+`SHOP_CLOSED`, `OUTSIDE_SHOP_HOURS`, `BARBER_NOT_WORKING`,
+`OUTSIDE_BARBER_HOURS`, or `BARBER_TIME_OFF`. The slot list is a convenience;
+this is the authority.
+
+Wall-clock times assume **WIB (+07:00)**, matching how slots are generated.
+Indonesia has no DST so the fixed offset is exact — a shop in a DST-observing
+zone needs a real timezone conversion in `SHOP_UTC_OFFSET_MINUTES`.
+
 ## ⚠️ Known limitations
 
 - **Rate limiting is per-process.** `src/lib/rate-limit.ts` keeps counters in
@@ -188,6 +200,9 @@ configured it returns 503 rather than running unauthenticated.
 - **No image uploads.** `photo_url` and `image_url` accept URLs only; host the
   files elsewhere or add a Supabase Storage bucket.
 - **No automated tests.** Nothing is covered by a test suite.
+- **`barber_time_off` has no admin RLS policy.** The staff endpoints use the
+  service-role client and enforce ownership in code; anything reading that
+  table through the request-scoped client will see an empty list as an admin.
 - **No payment integration.** The flow assumes payment happens in the shop.
 
 ## 📊 Database Schema
