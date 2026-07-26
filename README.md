@@ -75,7 +75,9 @@ malformed value fails with a named error instead of a runtime `undefined`.
 Run the migrations on your Supabase project, in order:
 
 1. `supabase/migrations/001_initial_schema.sql` — tables, indexes, RLS policies,
-   triggers, and seed data.
+   and triggers. The only seeded row is `shop_settings`; **no services or
+   barbers are created**, so `/services` and `/barbers` render empty until you
+   add them via `/admin/services` and `/admin/barbers`.
 2. `supabase/migrations/002_prevent_booking_overlap.sql` — replaces the weak
    exact-start-time unique index with a `btree_gist` EXCLUDE constraint that
    rejects **any** overlapping active booking for the same barber.
