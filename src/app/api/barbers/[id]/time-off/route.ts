@@ -91,8 +91,7 @@ export async function POST(
     logger.info('Time-off created', { barber_id: id, date, by: auth.id });
     return jsonResponse(data, 201);
   } catch (e) {
-    logger.error('Create time-off error', e);
-    return handleError(e);
+    return handleError(e, 'Create time-off');
   }
 }
 

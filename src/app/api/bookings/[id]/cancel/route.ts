@@ -135,7 +135,6 @@ export async function PATCH(
 
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Cancel booking error', e);
-    return handleError(e);
+    return handleError(e, 'Cancel booking');
   }
 }

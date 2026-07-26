@@ -223,8 +223,7 @@ export async function POST(request: NextRequest) {
 
     return jsonResponse({ ...booking, services: bookingServices }, 201);
   } catch (e) {
-    logger.error('Create booking error', e);
-    return handleError(e);
+    return handleError(e, 'Create booking');
   }
 }
 

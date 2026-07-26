@@ -161,7 +161,6 @@ export async function GET(request: NextRequest) {
 
     return jsonResponse({ date, total_duration: totalDuration, slots: result });
   } catch (e) {
-    logger.error('slots/available error', e);
-    return handleError(e);
+    return handleError(e, 'slots/available');
   }
 }

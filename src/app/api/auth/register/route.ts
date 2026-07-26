@@ -55,7 +55,6 @@ export async function POST(request: NextRequest) {
     logger.info('User registered', { user_id: data.user?.id, email });
     return jsonResponse({ user: data.user }, 201);
   } catch (e) {
-    logger.error('Register error', e);
-    return handleError(e);
+    return handleError(e, 'Register');
   }
 }

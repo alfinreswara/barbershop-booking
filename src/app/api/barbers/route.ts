@@ -83,7 +83,6 @@ export async function POST(request: NextRequest) {
     logger.info('Barber created', { barber_id: barber.id, by: auth.id });
     return jsonResponse(barber, 201);
   } catch (e) {
-    logger.error('Create barber error', e);
-    return handleError(e);
+    return handleError(e, 'Create barber');
   }
 }

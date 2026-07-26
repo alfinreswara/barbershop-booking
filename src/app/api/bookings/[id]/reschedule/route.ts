@@ -143,7 +143,6 @@ export async function PATCH(
 
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Reschedule booking error', e);
-    return handleError(e);
+    return handleError(e, 'Reschedule booking');
   }
 }

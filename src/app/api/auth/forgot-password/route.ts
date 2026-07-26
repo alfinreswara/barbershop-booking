@@ -35,7 +35,6 @@ export async function POST(request: NextRequest) {
       message: 'Jika email terdaftar, link reset password telah dikirim',
     });
   } catch (e) {
-    logger.error('Forgot password error', e);
-    return handleError(e);
+    return handleError(e, 'Forgot password');
   }
 }

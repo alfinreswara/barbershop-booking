@@ -91,7 +91,6 @@ export async function PUT(
     logger.info('Barber updated', { barber_id: id, by: auth.id });
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Update barber error', e);
-    return handleError(e);
+    return handleError(e, 'Update barber');
   }
 }

@@ -113,7 +113,6 @@ export async function PUT(request: NextRequest) {
     logger.info('Shop settings updated', { by: user.id });
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Update settings error', e);
-    return handleError(e);
+    return handleError(e, 'Update settings');
   }
 }

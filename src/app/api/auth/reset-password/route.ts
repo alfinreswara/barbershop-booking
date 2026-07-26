@@ -44,7 +44,6 @@ export async function POST(request: NextRequest) {
     logger.info('Password reset success', { user_id: user.id });
     return jsonResponse({ message: 'Password berhasil diubah' });
   } catch (e) {
-    logger.error('Reset password error', e);
-    return handleError(e);
+    return handleError(e, 'Reset password');
   }
 }

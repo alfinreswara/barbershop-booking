@@ -31,11 +31,21 @@ export function createErrorResponse(
 }
 
 /**
- * Handle common error types and return appropriate response
+ * Handle common error types and return appropriate response.
+ *
+ * Logging lives here rather than in the routes so that expected 4xx outcomes
+ * (bad input, conflicting slot) stay quiet. Only genuine 5xx are logged, at
+ * ERROR with a stack; a caller that logs before delegating here turns every
+ * rejected form submission into a stack trace and buries the real failures.
+ *
+ * @param context Route label used as the log prefix, e.g. 'bookings/create'.
  */
-export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
+export function handleError(error: unknown, context?: string): NextResponse<ApiResponse<null>> {
+  const label = context ? `${context}: ` : '';
+
   // Validation errors
   if (error instanceof ValidationError) {
+    logger.debug(`${label}validation rejected`, { code: error.code, message: error.message });
     return createErrorResponse(error.code, error.message, 400, error.details);
   }
 
@@ -53,6 +63,7 @@ export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
       },
       {} as Record<string, string>
     );
+    logger.debug(`${label}zod rejected`, details);
     return createErrorResponse('VALIDATION_ERROR', 'Request validation failed', 400, details);
   }
 
@@ -60,6 +71,8 @@ export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
   if (error && typeof error === 'object' && 'code' in error) {
     const dbErr = error as { code?: string; message?: string };
     if (dbErr.code === '23P01' || dbErr.code === '23505') {
+      // Expected under concurrency — two customers racing for one slot.
+      logger.info(`${label}slot conflict rejected by constraint`, { db_code: dbErr.code });
       return createErrorResponse(
         'SLOT_NOT_AVAILABLE',
         'Slot waktu yang dipilih sudah tidak tersedia',
@@ -69,7 +82,7 @@ export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
   }
 
   if (error instanceof Error) {
-    logger.error('Unhandled API error', error);
+    logger.error(`${label}unhandled API error`, error);
     return createErrorResponse(
       'INTERNAL_ERROR',
       process.env.NODE_ENV === 'development'
@@ -79,7 +92,7 @@ export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
     );
   }
 
-  logger.error('Unknown API error', error);
+  logger.error(`${label}unknown API error`, error);
   return createErrorResponse('INTERNAL_ERROR', 'An unexpected error occurred', 500);
 }
 

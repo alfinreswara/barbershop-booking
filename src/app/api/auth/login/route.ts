@@ -45,7 +45,6 @@ export async function POST(request: NextRequest) {
       session: data.session,
     });
   } catch (e) {
-    logger.error('Login error', e);
-    return handleError(e);
+    return handleError(e, 'Login');
   }
 }

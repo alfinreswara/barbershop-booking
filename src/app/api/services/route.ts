@@ -74,8 +74,7 @@ export async function POST(request: NextRequest) {
     logger.info('Service created', { service_id: data.id, by: auth.id });
     return jsonResponse(data, 201);
   } catch (e) {
-    logger.error('Create service error', e);
-    return handleError(e);
+    return handleError(e, 'Create service');
   }
 }
 
@@ -110,7 +109,6 @@ export async function PUT(request: NextRequest) {
     logger.info('Service updated', { service_id: id, by: auth.id });
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Update service error', e);
-    return handleError(e);
+    return handleError(e, 'Update service');
   }
 }

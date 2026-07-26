@@ -131,7 +131,6 @@ export async function PATCH(
 
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Update booking status error', e);
-    return handleError(e);
+    return handleError(e, 'Update booking status');
   }
 }

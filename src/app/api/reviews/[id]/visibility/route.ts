@@ -48,7 +48,6 @@ export async function PATCH(
     });
     return jsonResponse(data);
   } catch (e) {
-    logger.error('Update review visibility error', e);
-    return handleError(e);
+    return handleError(e, 'Update review visibility');
   }
 }

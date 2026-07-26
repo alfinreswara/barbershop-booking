@@ -115,7 +115,6 @@ export async function POST(request: NextRequest) {
 
     return jsonResponse(review, 201);
   } catch (e) {
-    logger.error('Create review error', e);
-    return handleError(e);
+    return handleError(e, 'Create review');
   }
 }
