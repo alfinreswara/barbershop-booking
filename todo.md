@@ -65,7 +65,7 @@
 - [x] Email notification helper
 - [x] Both channels wired into create / cancel / reschedule / complete
 - [x] Scheduled reminders (H-1 and 2 hours) via /api/cron/reminders
-- [ ] Automated tests
+- [x] Automated tests (Vitest, `bun run test`)
 - [ ] Image uploads (Supabase Storage)
 - [ ] Payment integration
 

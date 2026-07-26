@@ -29,6 +29,20 @@ export function timeToMinutes(value: string): number {
   return Number(h) * 60 + Number(m);
 }
 
+/**
+ * Render a Postgres TIME as `HH:MM:SS` for building an ISO timestamp.
+ *
+ * The slot generator used to append a blind `:00` to the raw column value,
+ * producing `09:00:00:00` — an Invalid Date that made the slot loop exit
+ * immediately, so every barber returned zero slots on every date.
+ */
+export function formatTimeOfDay(value: string): string {
+  const minutes = timeToMinutes(value);
+  const h = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const m = String(minutes % 60).padStart(2, '0');
+  return `${h}:${m}:00`;
+}
+
 /** Wall-clock date, weekday and minutes-past-midnight for an instant. */
 function shopLocalParts(instant: Date): {
   date: string;

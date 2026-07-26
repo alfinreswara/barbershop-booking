@@ -114,7 +114,20 @@ bun dev    # or npm run dev
 
 Open [http://localhost:3000](http://localhost:3000)
 
-### 6. Build & Deploy
+### 6. Tests
+
+```bash
+bun run test        # or npm test
+bun run test:watch
+```
+
+Vitest, `tests/`, no database required — the Supabase client is stubbed. The
+suite deliberately concentrates on the logic that has actually shipped bugs:
+opening-hours enforcement, slot time construction, the rate limiter's window
+and eviction, error-to-status mapping, and the schemas that keep privileged
+fields out of self-service updates.
+
+### 7. Build & Deploy
 
 ```bash
 bun run build
@@ -145,6 +158,8 @@ src/
 │   ├── supabase/                # Client, server, middleware
 │   ├── validation/              # Zod schemas + ValidationError
 │   ├── db/locks.ts              # Booking overlap pre-checks
+│   ├── db/availability.ts       # Opening hours / schedule / time-off checks
+│   ├── barber-account.ts        # Links a login account to a barber row
 │   ├── env.ts                   # Validated env access (server-only)
 │   ├── error-handler.ts         # Single source of API response shapes
 │   ├── rate-limit.ts            # Best-effort in-memory limiter
@@ -155,6 +170,8 @@ src/
 ├── contexts/                    # AuthContext provider
 ├── types/                       # TypeScript types
 └── proxy.ts                     # Route protection + rate limiting
+
+tests/                           # Vitest unit tests (no database needed)
 ```
 
 > Next.js 16 renamed the middleware entrypoint: route protection lives in
@@ -204,7 +221,6 @@ zone needs a real timezone conversion in `SHOP_UTC_OFFSET_MINUTES`.
   or platform edge rate limiting before relying on it as a control.
 - **No image uploads.** `photo_url` and `image_url` accept URLs only; host the
   files elsewhere or add a Supabase Storage bucket.
-- **No automated tests.** Nothing is covered by a test suite.
 - **`barber_time_off` has no admin RLS policy.** The staff endpoints use the
   service-role client and enforce ownership in code; anything reading that
   table through the request-scoped client will see an empty list as an admin.

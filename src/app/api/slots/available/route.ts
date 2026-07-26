@@ -2,25 +2,9 @@ import { NextRequest } from 'next/server';
 import { jsonResponse, errorResponse, getAdminClient, handleError } from '@/lib/api-helpers';
 import { slotAvailabilitySchema, validateQuery } from '@/lib/validation';
 import { rangesOverlap } from '@/lib/db/locks';
-import { timeToMinutes } from '@/lib/db/availability';
+import { formatTimeOfDay as toTimeOfDay } from '@/lib/db/availability';
 import { logger } from '@/lib/logger';
 import { addMinutes, parseISO, format, isBefore, isEqual } from 'date-fns';
-
-/**
- * Normalise a Postgres TIME to `HH:MM:SS`.
- *
- * PostgREST returns TIME as `09:00:00`, but hand-edited rows can be `09:00`.
- * Appending a blind `:00` to build an ISO string produced `09:00:00:00`, which
- * parses as Invalid Date and silently yielded zero slots for every barber.
- * Normalising also keeps the string comparisons against shop hours honest —
- * `'09:00' > '09:00:00'` is false lexicographically, which is not the intent.
- */
-function toTimeOfDay(value: string): string {
-  const minutes = timeToMinutes(value);
-  const h = String(Math.floor(minutes / 60)).padStart(2, '0');
-  const m = String(minutes % 60).padStart(2, '0');
-  return `${h}:${m}:00`;
-}
 
 // GET /api/slots/available?date=2026-07-15&barber_id=uuid&service_ids=uuid1,uuid2
 export async function GET(request: NextRequest) {
