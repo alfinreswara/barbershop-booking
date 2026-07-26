@@ -9,13 +9,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowLeft, Plus, Pencil, Star } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import type { BarberWithSchedules } from '@/types/api';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { ImageUpload } from '@/components/ImageUpload';
 
 export default function AdminBarbersPage() {
   const [barbers, setBarbers] = useState<BarberWithSchedules[]>([]);
@@ -105,6 +106,7 @@ export default function AdminBarbersPage() {
             <Card key={barber.id}>
               <CardContent className="p-4 flex items-center gap-4">
                 <Avatar className="h-14 w-14">
+                  {barber.photo_url && <AvatarImage src={barber.photo_url} alt={barber.name} />}
                   <AvatarFallback className="bg-amber-100 text-amber-800 text-lg font-bold">
                     {barber.name?.[0]}
                   </AvatarFallback>
@@ -164,14 +166,12 @@ export default function AdminBarbersPage() {
                 <Label>Spesialisasi (pisahkan koma)</Label>
                 <Input value={form.specialities} onChange={(e) => setForm({ ...form, specialities: e.target.value })} placeholder="Fade, Pompadour, Beard" />
               </div>
-              <div className="space-y-2">
-                <Label>URL Foto</Label>
-                <Input
-                  value={form.photo_url}
-                  onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
-                  placeholder="https://..."
-                />
-              </div>
+              <ImageUpload
+                label="Foto"
+                kind="barber"
+                value={form.photo_url}
+                onChange={(url) => setForm({ ...form, photo_url: url })}
+              />
               <div className="space-y-2">
                 <Label>Email akun barber</Label>
                 <Input

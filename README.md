@@ -96,8 +96,13 @@ Run the migrations on your Supabase project, in order:
    **any** column on their own row, including `role`. Column-level grants
    narrow self-service writes to `full_name`, `phone` and `avatar_url`.
 
+5. `supabase/migrations/005_image_storage.sql` — creates the public `images`
+   bucket used by uploads. It grants **no** client write policy: everything
+   goes through `POST /api/uploads`, which checks the caller, the MIME type and
+   the size, then writes with the service-role key.
+
 For a fresh project you can paste `supabase/FULL_MIGRATE.sql` into the SQL
-Editor instead — it is a generated concatenation of all four files.
+Editor instead — it is a generated concatenation of all five files.
 
 ### 4. Supabase Auth Config
 
@@ -160,6 +165,7 @@ src/
 │   ├── db/locks.ts              # Booking overlap pre-checks
 │   ├── db/availability.ts       # Opening hours / schedule / time-off checks
 │   ├── barber-account.ts        # Links a login account to a barber row
+│   ├── uploads.ts               # Image upload rules (types, size, paths)
 │   ├── env.ts                   # Validated env access (server-only)
 │   ├── error-handler.ts         # Single source of API response shapes
 │   ├── rate-limit.ts            # Best-effort in-memory limiter
@@ -190,6 +196,21 @@ unlinks it and drops the role back to `customer`. One account per barber —
 reusing an account is rejected with `ACCOUNT_ALREADY_LINKED`. Admins who also
 cut hair keep their `admin` role when linked.
 
+## 🖼 Image uploads
+
+`POST /api/uploads` (multipart: `file`, `kind` = `barber` | `service` |
+`avatar`) stores an image and returns its public URL. The caller then saves
+that URL on the record through the record's own endpoint.
+
+Admins may upload `barber` and `service` images; any signed-in user may upload
+their own `avatar`. JPEG, PNG and WebP only, 2 MiB max — the extension comes
+from the detected MIME type, never from the uploaded filename, so nothing
+scriptable lands in a public bucket. The URL field stays editable alongside the
+picker, since externally hosted images were the only option before.
+
+Old files are **not** deleted when a record's image is replaced; they simply
+stop being referenced.
+
 ## ⏰ Reminders
 
 `GET /api/cron/reminders` sends 24-hour and 2-hour reminders. `vercel.json`
@@ -219,8 +240,6 @@ zone needs a real timezone conversion in `SHOP_UTC_OFFSET_MINUTES`.
   memory, so on Vercel or any autoscaled host the effective limit is
   `limit × instanceCount` and resets on cold start. Back it with Redis/Upstash
   or platform edge rate limiting before relying on it as a control.
-- **No image uploads.** `photo_url` and `image_url` accept URLs only; host the
-  files elsewhere or add a Supabase Storage bucket.
 - **`barber_time_off` has no admin RLS policy.** The staff endpoints use the
   service-role client and enforce ownership in code; anything reading that
   table through the request-scoped client will see an empty list as an admin.

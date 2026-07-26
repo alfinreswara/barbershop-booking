@@ -5,6 +5,7 @@
 --   supabase/migrations/002_prevent_booking_overlap.sql
 --   supabase/migrations/003_fix_rls_recursion.sql
 --   supabase/migrations/004_restrict_user_self_update.sql
+--   supabase/migrations/005_image_storage.sql
 -- Edit those files, then regenerate this one. Do not edit here directly.
 --
 -- Regenerate with:
@@ -548,6 +549,39 @@ GRANT UPDATE (full_name, phone, avatar_url) ON public.users TO authenticated;
 
 COMMENT ON TABLE public.users IS
   'Profile rows. Clients may only self-update full_name, phone and avatar_url; role and is_active are service-role only (see 004_restrict_user_self_update.sql).';
+-- =============================================
+-- Storage bucket for barber photos, service images and avatars
+--
+-- Uploads go through POST /api/uploads, which authenticates the caller,
+-- checks the MIME type and size, and writes with the service-role key. So the
+-- bucket needs no client write policies at all -- granting them would open a
+-- second, unvalidated path to the same files.
+--
+-- Read is public: these images are shown on the landing page and the barber
+-- and service catalogues, which anonymous visitors can see.
+-- =============================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'images',
+  'images',
+  TRUE,
+  2097152, -- 2 MiB; the API enforces the same limit before it gets here
+  ARRAY['image/jpeg', 'image/png', 'image/webp']
+)
+ON CONFLICT (id) DO UPDATE
+SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+-- Public read. Dropped first so re-running the migration is safe.
+DROP POLICY IF EXISTS "Images are publicly readable" ON storage.objects;
+CREATE POLICY "Images are publicly readable" ON storage.objects
+  FOR SELECT USING (bucket_id = 'images');
+
+-- Deliberately no INSERT/UPDATE/DELETE policy: the service-role key used by
+-- /api/uploads bypasses RLS, and nothing else should be writing here.
 
 -- ========== VERIFY ==========
 SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY 1;
@@ -557,3 +591,4 @@ SELECT proname FROM pg_proc WHERE proname IN ('booking_has_overlap','is_admin') 
 SELECT column_name FROM information_schema.column_privileges
 WHERE table_name='users' AND grantee='authenticated' AND privilege_type='UPDATE'
 ORDER BY 1;
+SELECT id, public, file_size_limit FROM storage.buckets WHERE id='images';

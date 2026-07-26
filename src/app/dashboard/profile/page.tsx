@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api-client';
+import { ImageUpload } from '@/components/ImageUpload';
 
 export default function ProfilePage() {
   const { user, refetch } = useAuthContext();
@@ -19,10 +20,12 @@ export default function ProfilePage() {
   // the auth context refetches.
   const [fullNameEdit, setFullNameEdit] = useState<string | null>(null);
   const [phoneEdit, setPhoneEdit] = useState<string | null>(null);
+  const [avatarEdit, setAvatarEdit] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const fullName = fullNameEdit ?? user?.full_name ?? '';
   const phone = phoneEdit ?? user?.phone ?? '';
+  const avatarUrl = avatarEdit ?? user?.avatar_url ?? '';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +36,7 @@ export default function ProfilePage() {
       // narrow as the table's column grants.
       const res = await apiFetch('/api/auth/me', {
         method: 'PATCH',
-        body: JSON.stringify({ full_name: fullName, phone }),
+        body: JSON.stringify({ full_name: fullName, phone, avatar_url: avatarUrl }),
       });
 
       if (res.success) {
@@ -58,6 +61,12 @@ export default function ProfilePage() {
         <Card>
           <CardContent className="p-6">
             <form onSubmit={handleSave} className="space-y-4">
+              <ImageUpload
+                label="Foto Profil"
+                kind="avatar"
+                value={avatarUrl}
+                onChange={setAvatarEdit}
+              />
               <div className="space-y-2">
                 <Label>Email</Label>
                 <Input value={user?.email || ''} disabled className="bg-muted" />

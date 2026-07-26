@@ -15,6 +15,7 @@ import { apiFetch, formatPrice } from '@/lib/api-client';
 import type { Service } from '@/types/database';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { ImageUpload } from '@/components/ImageUpload';
 
 /** Price/duration are strings while editing so the inputs stay controlled. */
 type ServiceForm = {
@@ -23,11 +24,12 @@ type ServiceForm = {
   price: string | number;
   duration_min: string | number;
   category: string;
+  image_url: string;
   is_active: boolean;
   sort_order: number;
 };
 
-const emptyService: ServiceForm = { name: '', description: '', price: '', duration_min: '', category: '', is_active: true, sort_order: 0 };
+const emptyService: ServiceForm = { name: '', description: '', price: '', duration_min: '', category: '', image_url: '', is_active: true, sort_order: 0 };
 
 export default function AdminServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
@@ -91,6 +93,7 @@ export default function AdminServicesPage() {
       price: service.price,
       duration_min: service.duration_min,
       category: service.category || '',
+      image_url: service.image_url || '',
       is_active: service.is_active,
       sort_order: service.sort_order || 0,
     });
@@ -181,6 +184,13 @@ export default function AdminServicesPage() {
                   <Input type="number" value={form.duration_min} onChange={(e) => setForm({ ...form, duration_min: e.target.value })} placeholder="30" />
                 </div>
               </div>
+              <ImageUpload
+                label="Gambar"
+                kind="service"
+                shape="wide"
+                value={form.image_url}
+                onChange={(url) => setForm({ ...form, image_url: url })}
+              />
               <div className="space-y-2">
                 <Label>Kategori</Label>
                 <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Contoh: Potong Rambut" />
