@@ -79,9 +79,14 @@ Run the migrations on your Supabase project, in order:
 2. `supabase/migrations/002_prevent_booking_overlap.sql` — replaces the weak
    exact-start-time unique index with a `btree_gist` EXCLUDE constraint that
    rejects **any** overlapping active booking for the same barber.
+3. `supabase/migrations/003_fix_rls_recursion.sql` — required. The admin
+   policies in 001 check the caller's role by selecting from `public.users`,
+   which on `users` itself recurses forever; Postgres then fails **every**
+   query, including anonymous reads. This routes the check through a
+   `SECURITY DEFINER` helper (`public.is_admin()`).
 
 For a fresh project you can paste `supabase/FULL_MIGRATE.sql` into the SQL
-Editor instead — it is a generated concatenation of both files.
+Editor instead — it is a generated concatenation of all three files.
 
 ### 4. Supabase Auth Config
 
