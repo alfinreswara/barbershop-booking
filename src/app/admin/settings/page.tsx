@@ -9,9 +9,12 @@ import { Switch } from '@/components/ui/switch';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import type { ShopSettings } from '@/types/database';
 import { toast } from 'sonner';
 import Link from 'next/link';
 
+// `as const` keeps the day keys literal so `${day.key}_open` type-checks as a
+// real ShopSettings key instead of widening to `string`.
 const days = [
   { key: 'sun', label: 'Minggu' },
   { key: 'mon', label: 'Senin' },
@@ -20,15 +23,16 @@ const days = [
   { key: 'thu', label: 'Kamis' },
   { key: 'fri', label: 'Jumat' },
   { key: 'sat', label: 'Sabtu' },
-];
+] as const;
 
 export default function AdminSettingsPage() {
-  const [settings, setSettings] = useState<any>({});
+  // Partial: the row does not exist yet before the first save.
+  const [settings, setSettings] = useState<Partial<ShopSettings>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiFetch('/api/admin/settings').then((r) => {
+    apiFetch<ShopSettings>('/api/admin/settings').then((r) => {
       if (r.data) setSettings(r.data);
       setLoading(false);
     });
@@ -48,8 +52,8 @@ export default function AdminSettingsPage() {
     setSaving(false);
   };
 
-  const updateField = (key: string, value: any) => {
-    setSettings((s: any) => ({ ...s, [key]: value }));
+  const updateField = <K extends keyof ShopSettings>(key: K, value: ShopSettings[K]) => {
+    setSettings((s) => ({ ...s, [key]: value }));
   };
 
   if (loading) {

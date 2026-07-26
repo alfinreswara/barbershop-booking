@@ -33,10 +33,14 @@ export function useAuth() {
   }, [supabase]);
 
   useEffect(() => {
-    fetchUser();
+    // Awaited so the first setState lands after the session lookup rather than
+    // synchronously inside the effect (react-hooks/set-state-in-effect).
+    void (async () => {
+      await fetchUser();
+    })();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
-      fetchUser();
+      void fetchUser();
     });
 
     return () => subscription.unsubscribe();

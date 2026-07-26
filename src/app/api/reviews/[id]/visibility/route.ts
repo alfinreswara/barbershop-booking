@@ -1,5 +1,19 @@
 import { NextRequest } from 'next/server';
-import { jsonResponse, errorResponse, requireRole, getAdminClient } from '@/lib/api-helpers';
+import {
+  jsonResponse,
+  errorResponse,
+  requireRole,
+  getAdminClient,
+  isUser,
+  handleError,
+} from '@/lib/api-helpers';
+import { validateRequest } from '@/lib/validation';
+import { z } from 'zod';
+import { logger } from '@/lib/logger';
+
+const visibilitySchema = z.object({
+  is_visible: z.boolean(),
+});
 
 // PATCH /api/reviews/:id/visibility — Toggle visibility (admin)
 export async function PATCH(
@@ -7,11 +21,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const user = await requireRole('admin');
-  if (user instanceof Response) return user;
+  if (!isUser(user)) return user;
   const { id } = await params;
 
   try {
-    const { is_visible } = await request.json();
+    const body = await request.json();
+    const { is_visible } = await validateRequest<{ is_visible: boolean }>(
+      body,
+      visibilitySchema
+    );
 
     const admin = getAdminClient();
     const { data, error } = await admin
@@ -22,8 +40,15 @@ export async function PATCH(
       .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+
+    logger.info('Review visibility updated', {
+      review_id: id,
+      is_visible,
+      by: user.id,
+    });
     return jsonResponse(data);
-  } catch {
-    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  } catch (e) {
+    logger.error('Update review visibility error', e);
+    return handleError(e);
   }
 }

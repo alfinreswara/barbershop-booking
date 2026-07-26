@@ -3,13 +3,9 @@
  */
 
 import { NextResponse } from 'next/server';
-import { ApiResponse, ApiError } from '@/types/api';
+import type { ApiResponse } from '@/types/api';
 import { ValidationError } from './validation';
-
-interface ErrorOptions {
-  details?: Record<string, any>;
-  statusCode?: number;
-}
+import { logger } from './logger';
 
 /**
  * Create a standardized error response
@@ -18,8 +14,8 @@ export function createErrorResponse(
   code: string,
   message: string,
   statusCode: number = 400,
-  details?: Record<string, any>
-): NextResponse<ApiResponse> {
+  details?: Record<string, unknown>
+): NextResponse<ApiResponse<null>> {
   return NextResponse.json(
     {
       success: false,
@@ -37,64 +33,54 @@ export function createErrorResponse(
 /**
  * Handle common error types and return appropriate response
  */
-export function handleError(error: unknown): NextResponse<ApiResponse> {
+export function handleError(error: unknown): NextResponse<ApiResponse<null>> {
   // Validation errors
   if (error instanceof ValidationError) {
-    return createErrorResponse(
-      error.code,
-      error.message,
-      400,
-      error.details
-    );
+    return createErrorResponse(error.code, error.message, 400, error.details);
   }
 
-  // Zod errors (fallback)
-  if (error instanceof Error && error.name === 'ZodError') {
-    return createErrorResponse(
-      'VALIDATION_ERROR',
-      'Request validation failed',
-      400,
-      (error as any).errors
+  // Zod errors (fallback — ValidationError should catch most)
+  if (
+    error instanceof Error &&
+    (error.name === 'ZodError' || error.constructor?.name === 'ZodError')
+  ) {
+    const issues =
+      (error as { issues?: Array<{ path: (string | number)[]; message: string }> }).issues ?? [];
+    const details = issues.reduce(
+      (acc, issue) => {
+        acc[issue.path.join('.') || '_root'] = issue.message;
+        return acc;
+      },
+      {} as Record<string, string>
     );
+    return createErrorResponse('VALIDATION_ERROR', 'Request validation failed', 400, details);
   }
 
-  // Database errors
-  if (error instanceof Error && error.message.includes('database')) {
-    console.error('[DB_ERROR]', error);
-    return createErrorResponse(
-      'DB_ERROR',
-      'Database operation failed',
-      500
-    );
+  // Supabase / Postgres style errors
+  if (error && typeof error === 'object' && 'code' in error) {
+    const dbErr = error as { code?: string; message?: string };
+    if (dbErr.code === '23P01' || dbErr.code === '23505') {
+      return createErrorResponse(
+        'SLOT_NOT_AVAILABLE',
+        'Slot waktu yang dipilih sudah tidak tersedia',
+        409
+      );
+    }
   }
 
-  // Supabase specific errors
-  if (error instanceof Error && error.message.includes('relation')) {
-    console.error('[DB_ERROR]', error);
-    return createErrorResponse(
-      'DB_ERROR',
-      'Database query error',
-      500
-    );
-  }
-
-  // Generic error
   if (error instanceof Error) {
-    console.error('[ERROR]', error);
+    logger.error('Unhandled API error', error);
     return createErrorResponse(
       'INTERNAL_ERROR',
-      error.message || 'Internal server error',
+      process.env.NODE_ENV === 'development'
+        ? error.message || 'Internal server error'
+        : 'Terjadi kesalahan server',
       500
     );
   }
 
-  // Unknown error
-  console.error('[UNKNOWN_ERROR]', error);
-  return createErrorResponse(
-    'INTERNAL_ERROR',
-    'An unexpected error occurred',
-    500
-  );
+  logger.error('Unknown API error', error);
+  return createErrorResponse('INTERNAL_ERROR', 'An unexpected error occurred', 500);
 }
 
 /**
@@ -103,7 +89,7 @@ export function handleError(error: unknown): NextResponse<ApiResponse> {
 export function createSuccessResponse<T>(
   data: T,
   statusCode: number = 200,
-  meta?: ApiResponse['meta']
+  meta?: ApiResponse<T>['meta']
 ): NextResponse<ApiResponse<T>> {
   return NextResponse.json(
     {
@@ -120,17 +106,14 @@ export function createSuccessResponse<T>(
  * Specific error response creators for common scenarios
  */
 export const ErrorResponses = {
-  unauthorized: () =>
-    createErrorResponse('UNAUTHORIZED', 'Authentication required', 401),
+  unauthorized: () => createErrorResponse('UNAUTHORIZED', 'Authentication required', 401),
 
-  forbidden: () =>
-    createErrorResponse('FORBIDDEN', 'You do not have permission', 403),
+  forbidden: () => createErrorResponse('FORBIDDEN', 'You do not have permission', 403),
 
   notFound: (resource: string) =>
     createErrorResponse('NOT_FOUND', `${resource} not found`, 404),
 
-  conflict: (message: string) =>
-    createErrorResponse('CONFLICT', message, 409),
+  conflict: (message: string) => createErrorResponse('CONFLICT', message, 409),
 
   slotNotAvailable: () =>
     createErrorResponse(

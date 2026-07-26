@@ -10,16 +10,17 @@ import { Star, CalendarCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import type { BarberWithSchedules } from '@/types/api';
 
 const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 export default function BarbersPage() {
-  const [barbers, setBarbers] = useState<any[]>([]);
+  const [barbers, setBarbers] = useState<BarberWithSchedules[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch('/api/barbers').then((r) => {
-      if (r.data) setBarbers(r.data as any[]);
+    apiFetch<BarberWithSchedules[]>('/api/barbers').then((r) => {
+      if (r.data) setBarbers(r.data);
       setLoading(false);
     });
   }, []);
@@ -52,8 +53,8 @@ export default function BarbersPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {barbers.map((barber) => {
               const workDays = (barber.barber_schedules || [])
-                .filter((s: any) => s.is_working)
-                .sort((a: any, b: any) => a.day_of_week - b.day_of_week);
+                .filter((s) => s.is_working)
+                .sort((a, b) => a.day_of_week - b.day_of_week);
 
               return (
                 <Card key={barber.id} className="hover:shadow-lg transition-shadow">
@@ -87,7 +88,7 @@ export default function BarbersPage() {
                     {workDays.length > 0 && (
                       <div className="text-xs text-muted-foreground space-y-0.5 w-full">
                         <p className="font-medium text-foreground mb-1">Jadwal:</p>
-                        {workDays.map((s: any) => (
+                        {workDays.map((s) => (
                           <p key={s.day_of_week}>
                             {dayNames[s.day_of_week]}: {s.start_time?.slice(0, 5)} - {s.end_time?.slice(0, 5)}
                           </p>

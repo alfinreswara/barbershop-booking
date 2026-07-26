@@ -5,25 +5,24 @@ import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 
 export default function ProfilePage() {
   const { user, refetch } = useAuthContext();
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
+  // `null` means "not edited yet" — the field then shows the loaded profile.
+  // Syncing this from `user` in an effect would clobber in-progress edits when
+  // the auth context refetches.
+  const [fullNameEdit, setFullNameEdit] = useState<string | null>(null);
+  const [phoneEdit, setPhoneEdit] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      setFullName(user.full_name || '');
-      setPhone(user.phone || '');
-    }
-  }, [user]);
+  const fullName = fullNameEdit ?? user?.full_name ?? '';
+  const phone = phoneEdit ?? user?.phone ?? '';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,11 +63,11 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="fullName">Nama Lengkap</Label>
-                <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                <Input id="fullName" value={fullName} onChange={(e) => setFullNameEdit(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="phone">No. Telepon (WhatsApp)</Label>
-                <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08123456789" />
+                <Input id="phone" value={phone} onChange={(e) => setPhoneEdit(e.target.value)} placeholder="08123456789" />
               </div>
               <Button type="submit" className="w-full bg-amber-600 hover:bg-amber-700" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

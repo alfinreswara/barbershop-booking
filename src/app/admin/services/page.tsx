@@ -4,33 +4,49 @@ import { Navbar } from '@/components/Navbar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeft, Plus, Pencil, Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service } from '@/types/database';
 import { toast } from 'sonner';
 import Link from 'next/link';
 
-const emptyService = { name: '', description: '', price: '', duration_min: '', category: '', is_active: true, sort_order: 0 };
+/** Price/duration are strings while editing so the inputs stay controlled. */
+type ServiceForm = {
+  name: string;
+  description: string;
+  price: string | number;
+  duration_min: string | number;
+  category: string;
+  is_active: boolean;
+  sort_order: number;
+};
+
+const emptyService: ServiceForm = { name: '', description: '', price: '', duration_min: '', category: '', is_active: true, sort_order: 0 };
 
 export default function AdminServicesPage() {
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<any>(emptyService);
+  const [form, setForm] = useState<ServiceForm>(emptyService);
   const [editId, setEditId] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const fetchServices = async () => {
-    const res = await apiFetch('/api/services');
-    if (res.data) setServices(res.data as any[]);
+  const fetchServices = useCallback(async () => {
+    const res = await apiFetch<Service[]>('/api/services');
+    if (res.data) setServices(res.data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchServices(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await fetchServices();
+    })();
+  }, [fetchServices]);
 
   const handleSave = async () => {
     if (!form.name || !form.price || !form.duration_min) {
@@ -67,7 +83,7 @@ export default function AdminServicesPage() {
     }
   };
 
-  const openEdit = (service: any) => {
+  const openEdit = (service: Service) => {
     setEditId(service.id);
     setForm({
       name: service.name,
@@ -102,6 +118,19 @@ export default function AdminServicesPage() {
         </div>
 
         <div className="grid gap-4">
+          {loading &&
+            [1, 2, 3].map((i) => (
+              <Card key={i} className="animate-pulse">
+                <CardContent className="p-4 h-20" />
+              </Card>
+            ))}
+          {!loading && services.length === 0 && (
+            <Card>
+              <CardContent className="p-12 text-center text-muted-foreground">
+                Belum ada layanan.
+              </CardContent>
+            </Card>
+          )}
           {services.map((service) => (
             <Card key={service.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-4 flex items-center justify-between">

@@ -1,69 +1,116 @@
 import { NextRequest } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { jsonResponse, errorResponse, requireRole, getAdminClient } from '@/lib/api-helpers';
+import {
+  jsonResponse,
+  errorResponse,
+  requireRole,
+  getAdminClient,
+  isUser,
+  handleError,
+} from '@/lib/api-helpers';
+import {
+  createServiceSchema,
+  updateServiceSchema,
+  validateRequest,
+  type CreateServiceInput,
+} from '@/lib/validation';
+import { logger } from '@/lib/logger';
+import { z } from 'zod';
 
 // GET /api/services — List active services (public)
 export async function GET() {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from('services')
-    .select('*')
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from('services')
+      .select('*')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
 
-  if (error) return errorResponse('DB_ERROR', error.message, 500);
-  return jsonResponse(data);
+    if (error) return errorResponse('DB_ERROR', error.message, 500);
+    return jsonResponse(data);
+  } catch (e) {
+    logger.error('List services error', e);
+    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  }
 }
 
 // POST /api/services — Create service (admin only)
 export async function POST(request: NextRequest) {
   const auth = await requireRole('admin');
-  if (auth instanceof Response) return auth;
+  if (!isUser(auth)) return auth;
 
   try {
     const body = await request.json();
-    const { name, description, price, duration_min, category, image_url, sort_order } = body;
-
-    if (!name || !price || !duration_min) {
-      return errorResponse('VALIDATION_ERROR', 'Nama, harga, dan durasi wajib diisi');
+    // Coerce numeric fields from form payloads
+    if (body && typeof body === 'object') {
+      if (body.price != null) body.price = Number(body.price);
+      if (body.duration_min != null) body.duration_min = Number(body.duration_min);
+      if (body.sort_order != null) body.sort_order = Number(body.sort_order);
     }
 
+    const input = await validateRequest<CreateServiceInput & { sort_order?: number }>(
+      body,
+      createServiceSchema.extend({ sort_order: z.number().int().optional() })
+    );
+
     const admin = getAdminClient();
-    const { data, error } = await admin.from('services').insert({
-      name,
-      description: description || null,
-      price: Number(price),
-      duration_min: Number(duration_min),
-      category: category || null,
-      image_url: image_url || null,
-      is_active: true,
-      sort_order: sort_order || 0,
-    }).select().single();
+    const { data, error } = await admin
+      .from('services')
+      .insert({
+        name: input.name,
+        description: input.description || null,
+        price: input.price,
+        duration_min: input.duration_min,
+        category: input.category || null,
+        image_url: input.image_url || null,
+        is_active: true,
+        sort_order: (input as { sort_order?: number }).sort_order || 0,
+      })
+      .select()
+      .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+    logger.info('Service created', { service_id: data.id, by: auth.id });
     return jsonResponse(data, 201);
-  } catch {
-    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  } catch (e) {
+    logger.error('Create service error', e);
+    return handleError(e);
   }
 }
 
 // PUT /api/services — Update service (admin only)
 export async function PUT(request: NextRequest) {
   const auth = await requireRole('admin');
-  if (auth instanceof Response) return auth;
+  if (!isUser(auth)) return auth;
 
   try {
     const body = await request.json();
-    const { id, ...updates } = body;
+    if (body && typeof body === 'object') {
+      if (body.price != null) body.price = Number(body.price);
+      if (body.duration_min != null) body.duration_min = Number(body.duration_min);
+    }
 
-    if (!id) return errorResponse('VALIDATION_ERROR', 'ID wajib diisi');
+    const updateBodySchema = updateServiceSchema.extend({
+      id: z.string().min(1, 'ID wajib diisi'),
+    });
+    const { id, ...updates } = await validateRequest<{
+      id: string;
+    } & Partial<CreateServiceInput> & { is_active?: boolean }>(body, updateBodySchema);
 
     const admin = getAdminClient();
-    const { data, error } = await admin.from('services').update(updates).eq('id', id).select().single();
+    const { data, error } = await admin
+      .from('services')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+    logger.info('Service updated', { service_id: id, by: auth.id });
     return jsonResponse(data);
-  } catch {
-    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  } catch (e) {
+    logger.error('Update service error', e);
+    return handleError(e);
   }
 }

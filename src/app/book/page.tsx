@@ -15,6 +15,8 @@ import {
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service, Booking } from '@/types/database';
+import type { BarberWithSchedules, SlotAvailability } from '@/types/api';
 import { toast } from 'sonner';
 import { format, addDays, isBefore, startOfDay } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
@@ -26,33 +28,29 @@ function BookingFlow() {
   const searchParams = useSearchParams();
 
   const [step, setStep] = useState(0);
-  const [services, setServices] = useState<any[]>([]);
-  const [barbers, setBarbers] = useState<any[]>([]);
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
-  const [selectedBarber, setSelectedBarber] = useState<string>('');
+  const [services, setServices] = useState<Service[]>([]);
+  const [barbers, setBarbers] = useState<BarberWithSchedules[]>([]);
+  // Prefilled from ?service=/?barber= on first render — deriving this in an
+  // effect would setState during mount and cascade an extra render.
+  const [selectedServices, setSelectedServices] = useState<string[]>(() => {
+    const serviceId = searchParams.get('service');
+    return serviceId ? [serviceId] : [];
+  });
+  const [selectedBarber, setSelectedBarber] = useState<string>(
+    () => searchParams.get('barber') ?? ''
+  );
   const [anyBarber, setAnyBarber] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>();
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [notes, setNotes] = useState('');
-  const [slots, setSlots] = useState<any[]>([]);
+  const [slots, setSlots] = useState<SlotAvailability['slots']>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Init from query params
-  useEffect(() => {
-    const serviceId = searchParams.get('service');
-    const barberId = searchParams.get('barber');
-    if (serviceId) setSelectedServices([serviceId]);
-    if (barberId) {
-      setSelectedBarber(barberId);
-      setStep(0); // Still start from services
-    }
-  }, [searchParams]);
-
   // Load data
   useEffect(() => {
-    apiFetch('/api/services').then((r) => r.data && setServices(r.data as any[]));
-    apiFetch('/api/barbers').then((r) => r.data && setBarbers(r.data as any[]));
+    apiFetch<Service[]>('/api/services').then((r) => r.data && setServices(r.data));
+    apiFetch<BarberWithSchedules[]>('/api/barbers').then((r) => r.data && setBarbers(r.data));
   }, []);
 
   // Fetch available slots when date or barber changes
@@ -64,15 +62,16 @@ function BookingFlow() {
     const dateStr = format(selectedDate, 'yyyy-MM-dd');
     const barberId = anyBarber ? '' : selectedBarber;
     const url = `/api/slots/available?date=${dateStr}&service_ids=${selectedServices.join(',')}&barber_id=${barberId}`;
-    const res = await apiFetch(url);
-    if (res.data) {
-      setSlots((res.data as any).slots || []);
-    }
+    const res = await apiFetch<SlotAvailability>(url);
+    setSlots(res.data?.slots ?? []);
     setLoadingSlots(false);
   }, [selectedDate, selectedBarber, selectedServices, anyBarber]);
 
   useEffect(() => {
-    if (step === 2 && selectedDate) fetchSlots();
+    if (step !== 2 || !selectedDate) return;
+    void (async () => {
+      await fetchSlots();
+    })();
   }, [step, selectedDate, fetchSlots]);
 
   const selectedServiceData = services.filter((s) => selectedServices.includes(s.id));
@@ -107,7 +106,7 @@ function BookingFlow() {
 
     const startTime = `${format(selectedDate!, 'yyyy-MM-dd')}T${selectedTime}:00+07:00`;
 
-    const res = await apiFetch('/api/bookings', {
+    const res = await apiFetch<Booking>('/api/bookings', {
       method: 'POST',
       body: JSON.stringify({
         barber_id: barberId,
@@ -119,7 +118,7 @@ function BookingFlow() {
 
     if (res.success && res.data) {
       toast.success('Booking berhasil!');
-      router.push(`/book/success?id=${(res.data as any).id}`);
+      router.push(`/book/success?id=${res.data.id}`);
     } else {
       toast.error(res.error?.message || 'Gagal membuat booking');
     }

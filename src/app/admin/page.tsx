@@ -4,23 +4,23 @@ import { Navbar } from '@/components/Navbar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  CalendarDays, DollarSign, Users, TrendingUp, Clock, Scissors,
-  Download, BarChart3, Star, UserCheck,
+  CalendarDays, DollarSign, Users, Clock, Scissors,
+  Download, BarChart3, UserCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { apiFetch, formatPrice, formatDateTime, STATUS_LABELS, STATUS_COLORS } from '@/lib/api-client';
+import type { AdminDashboardResponse } from '@/types/api';
 import Link from 'next/link';
 
 import { createClient } from '@/lib/supabase/client';
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<AdminDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch('/api/admin/dashboard').then((r) => {
+    apiFetch<AdminDashboardResponse>('/api/admin/dashboard').then((r) => {
       if (r.data) setStats(r.data);
       setLoading(false);
     });
@@ -41,7 +41,7 @@ export default function AdminDashboardPage() {
             });
           }
           // Refresh dashboard data
-          apiFetch('/api/admin/dashboard').then((r) => {
+          apiFetch<AdminDashboardResponse>('/api/admin/dashboard').then((r) => {
             if (r.data) setStats(r.data);
           });
         }
@@ -152,7 +152,7 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(stats?.recentBookings || []).map((b: any) => (
+                    {(stats?.recentBookings || []).map((b) => (
                       <tr key={b.id} className="border-b last:border-0">
                         <td className="py-3 font-mono text-xs">{b.booking_number}</td>
                         <td className="py-3">{b.users?.full_name || '-'}</td>

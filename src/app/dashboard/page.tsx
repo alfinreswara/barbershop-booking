@@ -3,29 +3,27 @@
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
 import {
-  CalendarCheck, Clock, Star, X, RefreshCcw, MessageSquare, Loader2, CalendarDays,
+  CalendarCheck, Clock, Star, X, RefreshCcw, Loader2, CalendarDays,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { apiFetch, formatPrice, formatDate, formatTime, STATUS_LABELS, STATUS_COLORS } from '@/lib/api-client';
+import type { BookingWithRelations, SlotAvailability } from '@/types/api';
 import { toast } from 'sonner';
 import { format, isBefore, startOfDay, addDays } from 'date-fns';
-import { id as localeId } from 'date-fns/locale';
 import Link from 'next/link';
 
 export default function DashboardPage() {
   const { user } = useAuthContext();
-  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<BookingWithRelations[]>([]);
   const [loading, setLoading] = useState(true);
   const [cancelReason, setCancelReason] = useState('');
   const [cancellingId, setCancellingId] = useState('');
@@ -39,15 +37,19 @@ export default function DashboardPage() {
   const [rescheduleSlots, setRescheduleSlots] = useState<string[]>([]);
   const [loadingRescheduleSlots, setLoadingRescheduleSlots] = useState(false);
 
-  const fetchBookings = async () => {
-    const res = await apiFetch('/api/bookings/my');
-    if (res.data) setBookings(res.data as any[]);
+  const fetchBookings = useCallback(async () => {
+    const res = await apiFetch<BookingWithRelations[]>('/api/bookings/my');
+    if (res.data) setBookings(res.data);
     setLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
-    fetchBookings();
-  }, []);
+    // Awaited so the first setState lands after the fetch, not synchronously
+    // during the effect (react-hooks/set-state-in-effect).
+    void (async () => {
+      await fetchBookings();
+    })();
+  }, [fetchBookings]);
 
   const now = new Date();
   const upcoming = bookings.filter(
@@ -93,16 +95,15 @@ export default function DashboardPage() {
     setReviewData({ bookingId: '', barberId: '', rating: 5, comment: '' });
   };
 
-  const fetchRescheduleSlots = async (booking: any, date: Date) => {
+  const fetchRescheduleSlots = async (booking: BookingWithRelations, date: Date) => {
     setLoadingRescheduleSlots(true);
     setRescheduleTime('');
     const dateStr = format(date, 'yyyy-MM-dd');
-    const serviceIds = (booking.booking_services || []).map((bs: any) => bs.service_id).join(',');
-    const res = await apiFetch(`/api/slots/available?date=${dateStr}&barber_id=${booking.barber_id}&service_ids=${serviceIds}`);
-    if (res.data) {
-      const slotData = (res.data as any).slots?.[0]?.available_times || [];
-      setRescheduleSlots(slotData);
-    }
+    const serviceIds = (booking.booking_services || []).map((bs) => bs.service_id).join(',');
+    const res = await apiFetch<SlotAvailability>(
+      `/api/slots/available?date=${dateStr}&barber_id=${booking.barber_id}&service_ids=${serviceIds}`
+    );
+    setRescheduleSlots(res.data?.slots?.[0]?.available_times ?? []);
     setLoadingRescheduleSlots(false);
   };
 
@@ -124,7 +125,13 @@ export default function DashboardPage() {
     setRescheduleTime('');
   };
 
-  const BookingCard = ({ booking, showActions }: { booking: any; showActions: boolean }) => (
+  const BookingCard = ({
+    booking,
+    showActions,
+  }: {
+    booking: BookingWithRelations;
+    showActions: boolean;
+  }) => (
     <Card className="hover:shadow-md transition-shadow">
       <CardContent className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
@@ -157,7 +164,7 @@ export default function DashboardPage() {
 
         <div className="mt-2 text-sm">
           <span className="text-muted-foreground">Layanan: </span>
-          {(booking.booking_services || []).map((bs: any) => bs.service_name).join(', ')}
+          {(booking.booking_services || []).map((bs) => bs.service_name).join(', ')}
         </div>
 
         <div className="mt-2 flex items-center justify-between">
@@ -257,7 +264,7 @@ export default function DashboardPage() {
               )}
 
               {/* Review */}
-              {booking.status === 'COMPLETED' && !(booking.reviews?.length > 0) && (
+              {booking.status === 'COMPLETED' && !booking.reviews?.length && (
                 <Dialog
                   open={reviewData.bookingId === booking.id}
                   onOpenChange={(o) => !o && setReviewData({ bookingId: '', barberId: '', rating: 5, comment: '' })}

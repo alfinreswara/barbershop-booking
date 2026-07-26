@@ -20,16 +20,20 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service } from '@/types/database';
+import type { BarberWithSchedules, ReviewWithCustomer } from '@/types/api';
 
 export default function HomePage() {
-  const [services, setServices] = useState<any[]>([]);
-  const [barbers, setBarbers] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [barbers, setBarbers] = useState<BarberWithSchedules[]>([]);
+  const [reviews, setReviews] = useState<ReviewWithCustomer[]>([]);
 
   useEffect(() => {
-    apiFetch('/api/services').then((r) => r.data && setServices(r.data as any[]));
-    apiFetch('/api/barbers').then((r) => r.data && setBarbers(r.data as any[]));
-    apiFetch('/api/reviews').then((r) => r.data && setReviews((r.data as any[]).slice(0, 6)));
+    apiFetch<Service[]>('/api/services').then((r) => r.data && setServices(r.data));
+    apiFetch<BarberWithSchedules[]>('/api/barbers').then((r) => r.data && setBarbers(r.data));
+    apiFetch<ReviewWithCustomer[]>('/api/reviews').then(
+      (r) => r.data && setReviews(r.data.slice(0, 6))
+    );
   }, []);
 
   return (
@@ -199,7 +203,7 @@ export default function HomePage() {
           <div className="container mx-auto px-4">
             <h2 className="text-3xl font-bold text-center mb-8">Kata Pelanggan</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {reviews.map((review: any) => (
+              {reviews.map((review) => (
                 <Card key={review.id}>
                   <CardContent className="p-5 space-y-3">
                     <div className="flex items-center gap-2">

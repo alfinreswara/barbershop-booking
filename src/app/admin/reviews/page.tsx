@@ -3,27 +3,31 @@
 import { Navbar } from '@/components/Navbar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowLeft, Star, Eye, EyeOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import type { ReviewWithCustomer } from '@/types/api';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 
 export default function AdminReviewsPage() {
-  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<ReviewWithCustomer[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchReviews = async () => {
-    const res = await apiFetch('/api/reviews');
-    if (res.data) setReviews(res.data as any[]);
+  const fetchReviews = useCallback(async () => {
+    const res = await apiFetch<ReviewWithCustomer[]>('/api/reviews');
+    if (res.data) setReviews(res.data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchReviews(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await fetchReviews();
+    })();
+  }, [fetchReviews]);
 
   const toggleVisibility = async (id: string, isVisible: boolean) => {
     const res = await apiFetch(`/api/reviews/${id}/visibility`, {

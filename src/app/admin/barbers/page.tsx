@@ -11,25 +11,30 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowLeft, Plus, Pencil, Star } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import type { BarberWithSchedules } from '@/types/api';
 import { toast } from 'sonner';
 import Link from 'next/link';
 
 export default function AdminBarbersPage() {
-  const [barbers, setBarbers] = useState<any[]>([]);
+  const [barbers, setBarbers] = useState<BarberWithSchedules[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editId, setEditId] = useState('');
   const [form, setForm] = useState({ name: '', bio: '', specialities: '' as string, is_active: true });
 
-  const fetchBarbers = async () => {
-    const res = await apiFetch('/api/barbers');
-    if (res.data) setBarbers(res.data as any[]);
+  const fetchBarbers = useCallback(async () => {
+    const res = await apiFetch<BarberWithSchedules[]>('/api/barbers');
+    if (res.data) setBarbers(res.data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchBarbers(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await fetchBarbers();
+    })();
+  }, [fetchBarbers]);
 
   const handleSave = async () => {
     if (!form.name) { toast.error('Nama wajib diisi'); return; }
@@ -68,6 +73,19 @@ export default function AdminBarbersPage() {
         </div>
 
         <div className="grid gap-4">
+          {loading &&
+            [1, 2, 3].map((i) => (
+              <Card key={i} className="animate-pulse">
+                <CardContent className="p-4 h-24" />
+              </Card>
+            ))}
+          {!loading && barbers.length === 0 && (
+            <Card>
+              <CardContent className="p-12 text-center text-muted-foreground">
+                Belum ada barber.
+              </CardContent>
+            </Card>
+          )}
           {barbers.map((barber) => (
             <Card key={barber.id}>
               <CardContent className="p-4 flex items-center gap-4">
@@ -88,7 +106,7 @@ export default function AdminBarbersPage() {
                       {barber.avg_rating?.toFixed(1)} ({barber.total_reviews})
                     </span>
                     <div className="flex gap-1">
-                      {(barber.specialities || []).map((s: string) => (
+                      {(barber.specialities || []).map((s) => (
                         <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
                       ))}
                     </div>

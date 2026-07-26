@@ -1,14 +1,16 @@
 import { createAdminClient } from './supabase/server';
+import { getEnv, hasEmailNotifications, hasWhatsAppNotifications, hasN8nWebhooks } from './env';
+import { logger } from './logger';
 
 // =============================================
 // WhatsApp via Fonnte
 // =============================================
 export async function sendWhatsApp(phone: string, message: string) {
-  const token = process.env.FONNTE_API_TOKEN;
-  if (!token) {
-    console.warn('FONNTE_API_TOKEN not set, skipping WhatsApp');
+  if (!hasWhatsAppNotifications()) {
+    logger.warn('FONNTE_API_TOKEN not set, skipping WhatsApp');
     return { success: false, error: 'Token not configured' };
   }
+  const token = getEnv().FONNTE_API_TOKEN!;
 
   try {
     const res = await fetch('https://api.fonnte.com/send', {
@@ -22,7 +24,7 @@ export async function sendWhatsApp(phone: string, message: string) {
     const data = await res.json();
     return { success: data.status, data };
   } catch (error) {
-    console.error('WhatsApp send error:', error);
+    logger.error('WhatsApp send error', error);
     return { success: false, error: String(error) };
   }
 }
@@ -31,21 +33,21 @@ export async function sendWhatsApp(phone: string, message: string) {
 // Email via Resend
 // =============================================
 export async function sendEmail(to: string, subject: string, html: string) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn('RESEND_API_KEY not set, skipping email');
+  if (!hasEmailNotifications()) {
+    logger.warn('RESEND_API_KEY / NOTIFICATION_FROM_EMAIL not set, skipping email');
     return { success: false, error: 'API key not configured' };
   }
+  const env = getEnv();
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${env.RESEND_API_KEY!}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: 'Barbershop <noreply@yourdomain.com>',
+        from: env.NOTIFICATION_FROM_EMAIL!,
         to: [to],
         subject,
         html,
@@ -54,7 +56,7 @@ export async function sendEmail(to: string, subject: string, html: string) {
     const data = await res.json();
     return { success: true, data };
   } catch (error) {
-    console.error('Email send error:', error);
+    logger.error('Email send error', error);
     return { success: false, error: String(error) };
   }
 }
@@ -63,26 +65,25 @@ export async function sendEmail(to: string, subject: string, html: string) {
 // n8n Webhook trigger
 // =============================================
 export async function triggerN8nWebhook(event: string, payload: Record<string, unknown>) {
-  const webhookUrl = process.env.N8N_WEBHOOK_URL;
-  const secret = process.env.N8N_WEBHOOK_SECRET;
-  if (!webhookUrl) {
-    console.warn('N8N_WEBHOOK_URL not set, skipping webhook');
+  if (!hasN8nWebhooks()) {
+    logger.warn('N8N_WEBHOOK_URL / N8N_WEBHOOK_SECRET not set, skipping webhook');
     return { success: false, error: 'Webhook URL not configured' };
   }
+  const env = getEnv();
 
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(env.N8N_WEBHOOK_URL!, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(secret ? { 'X-Webhook-Secret': secret } : {}),
+        'X-Webhook-Secret': env.N8N_WEBHOOK_SECRET!,
       },
       body: JSON.stringify({ event, ...payload }),
     });
     const data = await res.json();
     return { success: true, data };
   } catch (error) {
-    console.error('n8n webhook error:', error);
+    logger.error('n8n webhook error', error);
     return { success: false, error: String(error) };
   }
 }

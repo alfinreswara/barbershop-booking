@@ -9,20 +9,25 @@ import { Scissors, Clock, CalendarCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service } from '@/types/database';
 
 export default function ServicesPage() {
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch('/api/services').then((r) => {
-      if (r.data) setServices(r.data as any[]);
+    apiFetch<Service[]>('/api/services').then((r) => {
+      if (r.data) setServices(r.data);
       setLoading(false);
     });
   }, []);
 
-  const categories = ['all', ...new Set(services.map((s) => s.category).filter(Boolean))];
+  const categories = [
+    'all',
+    // Explicit predicate: `filter(Boolean)` does not narrow `string | undefined`
+    ...new Set(services.map((s) => s.category).filter((c): c is string => !!c)),
+  ];
   const filtered = selectedCategory === 'all'
     ? services
     : services.filter((s) => s.category === selectedCategory);

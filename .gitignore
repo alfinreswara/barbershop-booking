@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...but the placeholder template must be committed — README step 2 tells you to
+# `cp .env.example .env.local`, which fails on a fresh clone without this.
+!.env.example
 
 # vercel
 .vercel

@@ -6,10 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Calendar } from '@/components/ui/calendar';
 import {
   CalendarDays, Clock, Play, CheckCircle, CalendarOff, Star, TrendingUp, Loader2, Trash2,
@@ -17,15 +15,16 @@ import {
 import { useEffect, useState, useCallback } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { apiFetch, formatPrice, formatTime, STATUS_LABELS, STATUS_COLORS } from '@/lib/api-client';
+import type { BarberTimeOff } from '@/types/database';
+import type { BarberWithSchedules, BookingWithRelations } from '@/types/api';
 import { toast } from 'sonner';
 import { format, isToday, isTomorrow, startOfDay } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 
 export default function BarberDashboardPage() {
   const { user } = useAuthContext();
-  const [todayBookings, setTodayBookings] = useState<any[]>([]);
-  const [allBookings, setAllBookings] = useState<any[]>([]);
-  const [timeOffs, setTimeOffs] = useState<any[]>([]);
+  const [todayBookings, setTodayBookings] = useState<BookingWithRelations[]>([]);
+  const [timeOffs, setTimeOffs] = useState<BarberTimeOff[]>([]);
   const [loading, setLoading] = useState(true);
   const [barberId, setBarberId] = useState('');
   const [newTimeOffDate, setNewTimeOffDate] = useState<Date | undefined>();
@@ -34,11 +33,11 @@ export default function BarberDashboardPage() {
 
   // Find barber_id from user — barber user links to barber table via user_id
   const findBarberId = useCallback(async () => {
-    const res = await apiFetch('/api/barbers');
+    const res = await apiFetch<BarberWithSchedules[]>('/api/barbers');
     if (res.data) {
-      const barbersList = res.data as any[];
+      const barbersList = res.data;
       // Match by user_id or search for linked barber
-      const linked = barbersList.find((b: any) => b.user_id === user?.id);
+      const linked = barbersList.find((b) => b.user_id === user?.id);
       if (linked) {
         setBarberId(linked.id);
         return linked.id;
@@ -60,22 +59,26 @@ export default function BarberDashboardPage() {
     }
 
     // Fetch today's bookings using admin endpoint with status filters
-    const res = await apiFetch('/api/bookings/my');
+    const res = await apiFetch<BookingWithRelations[]>('/api/bookings/my');
     if (res.data) {
-      const allB = res.data as any[];
-      setAllBookings(allB);
-      setTodayBookings(allB.filter((b: any) => isToday(new Date(b.start_time)) || isTomorrow(new Date(b.start_time))));
+      setTodayBookings(
+        res.data.filter(
+          (b) => isToday(new Date(b.start_time)) || isTomorrow(new Date(b.start_time))
+        )
+      );
     }
 
     // Fetch time-offs
-    const toRes = await apiFetch(`/api/barbers/${bId}/time-off`);
-    if (toRes.data) setTimeOffs(toRes.data as any[]);
+    const toRes = await apiFetch<BarberTimeOff[]>(`/api/barbers/${bId}/time-off`);
+    if (toRes.data) setTimeOffs(toRes.data);
 
     setLoading(false);
   }, [barberId, findBarberId]);
 
   useEffect(() => {
-    fetchData();
+    void (async () => {
+      await fetchData();
+    })();
   }, [fetchData]);
 
   const updateStatus = async (bookingId: string, status: string) => {
@@ -189,7 +192,7 @@ export default function BarberDashboardPage() {
                           </div>
                           <p className="text-sm font-medium">{booking.barbers?.name}</p>
                           <p className="text-sm text-muted-foreground">
-                            {(booking.booking_services || []).map((bs: any) => bs.service_name).join(', ')}
+                            {(booking.booking_services || []).map((bs) => bs.service_name).join(', ')}
                           </p>
                           <p className="text-sm mt-1">
                             <Clock className="inline h-3.5 w-3.5 mr-1" />{booking.total_duration} menit ·{' '}
@@ -258,7 +261,7 @@ export default function BarberDashboardPage() {
                   <p className="text-sm text-muted-foreground text-center py-4">Tidak ada time off</p>
                 ) : (
                   <div className="space-y-2">
-                    {timeOffs.map((to: any) => (
+                    {timeOffs.map((to) => (
                       <div key={to.id} className="flex items-center justify-between p-3 bg-muted rounded-lg">
                         <div>
                           <p className="font-medium">{format(new Date(to.date), 'dd MMMM yyyy', { locale: localeId })}</p>

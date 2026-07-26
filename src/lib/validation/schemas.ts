@@ -6,19 +6,19 @@ import { z } from 'zod';
 
 // Auth schemas
 export const registerSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
   password: z.string().min(6, 'Password minimal 6 karakter'),
   full_name: z.string().min(1, 'Nama lengkap wajib diisi'),
   phone: z.string().optional(),
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
   password: z.string().min(1, 'Password wajib diisi'),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
 });
 
 export const resetPasswordSchema = z.object({
@@ -33,7 +33,7 @@ export const createServiceSchema = z.object({
   price: z.number().positive('Harga harus positif'),
   duration_min: z.number().positive('Durasi harus positif').int(),
   category: z.string().optional(),
-  image_url: z.string().url().optional().or(z.string().length(0)),
+  image_url: z.url().optional().or(z.string().length(0)),
 });
 
 export const updateServiceSchema = createServiceSchema.partial().extend({
@@ -60,11 +60,18 @@ export const updateBarberSchema = createBarberSchema.partial().extend({
 });
 
 // Booking schemas
+// Accept ISO datetimes with or without milliseconds; also allow offset forms.
+const isoDateTime = z
+  .string()
+  .min(1, 'Waktu wajib diisi')
+  .refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Waktu tidak valid (ISO 8601)' });
+
 export const createBookingSchema = z.object({
   barber_id: z.string().min(1, 'Barber ID wajib diisi'),
+  // 'any' means auto-assign first available barber (handled in route)
   service_ids: z.array(z.string().min(1)).min(1, 'Minimal satu layanan harus dipilih'),
-  start_time: z.string().datetime('Waktu tidak valid'),
-  notes: z.string().optional(),
+  start_time: isoDateTime,
+  notes: z.string().max(1000).optional().nullable(),
 });
 
 export const updateBookingStatusSchema = z.object({
@@ -72,19 +79,29 @@ export const updateBookingStatusSchema = z.object({
 });
 
 export const cancelBookingSchema = z.object({
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional().nullable(),
 });
 
-export const rescheduleBookingSchema = z.object({
-  start_time: z.string().datetime('Waktu tidak valid'),
-});
+// Support both start_time and new_start_time (legacy clients)
+export const rescheduleBookingSchema = z
+  .object({
+    start_time: isoDateTime.optional(),
+    new_start_time: isoDateTime.optional(),
+  })
+  .refine((v) => !!(v.start_time || v.new_start_time), {
+    message: 'start_time wajib diisi',
+    path: ['start_time'],
+  })
+  .transform((v) => ({
+    start_time: (v.start_time || v.new_start_time) as string,
+  }));
 
 // Review schemas
 export const createReviewSchema = z.object({
   booking_id: z.string().min(1, 'Booking ID wajib diisi'),
   rating: z.number().int().min(1).max(5),
   comment: z.string().optional(),
-  photo_urls: z.array(z.string().url()).optional(),
+  photo_urls: z.array(z.url()).optional(),
 });
 
 // Query schemas

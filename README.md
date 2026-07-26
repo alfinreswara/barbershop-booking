@@ -1,6 +1,6 @@
 # JEONG Barbershop — Booking App
 
-Full-stack barbershop booking application built with **Next.js 14+ (App Router)**, **Supabase**, **Tailwind CSS**, and **shadcn/ui**.
+Full-stack barbershop booking application built with **Next.js 16 (App Router)**, **Supabase**, **Tailwind CSS v4**, and **shadcn/ui**.
 
 ## 🚀 Tech Stack
 
@@ -60,23 +60,28 @@ Required:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase anon/public key
 - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key
 
-Optional (for notifications):
-- `FONNTE_API_TOKEN` — Fonnte.com API token for WhatsApp
-- `RESEND_API_KEY` — Resend.com API key for email
-- `NOTIFICATION_FROM_EMAIL` — From email for Resend
-- `N8N_WEBHOOK_URL` — n8n webhook endpoint
-- `N8N_WEBHOOK_SECRET` — Secret for n8n webhook auth
+Optional (for notifications) — each channel is skipped unless **all** of its
+variables are set:
+- WhatsApp: `FONNTE_API_TOKEN`
+- Email: `RESEND_API_KEY` **and** `NOTIFICATION_FROM_EMAIL`
+- n8n: `N8N_WEBHOOK_URL` **and** `N8N_WEBHOOK_SECRET` (the secret is required so
+  the webhook is never posted unauthenticated)
+
+All variables are validated on first use by `src/lib/env.ts`; a missing or
+malformed value fails with a named error instead of a runtime `undefined`.
 
 ### 3. Database Setup
 
-Run the migration on your Supabase project:
+Run the migrations on your Supabase project, in order:
 
-```sql
--- Copy content of supabase/migrations/001_initial_schema.sql
--- and run it in Supabase SQL Editor
-```
+1. `supabase/migrations/001_initial_schema.sql` — tables, indexes, RLS policies,
+   triggers, and seed data.
+2. `supabase/migrations/002_prevent_booking_overlap.sql` — replaces the weak
+   exact-start-time unique index with a `btree_gist` EXCLUDE constraint that
+   rejects **any** overlapping active booking for the same barber.
 
-This creates all tables, indexes, RLS policies, triggers, and seed data.
+For a fresh project you can paste `supabase/FULL_MIGRATE.sql` into the SQL
+Editor instead — it is a generated concatenation of both files.
 
 ### 4. Supabase Auth Config
 
@@ -122,14 +127,32 @@ src/
 │   └── ui/                      # shadcn/ui components
 ├── lib/
 │   ├── supabase/                # Client, server, middleware
+│   ├── validation/              # Zod schemas + ValidationError
+│   ├── db/locks.ts              # Booking overlap pre-checks
+│   ├── env.ts                   # Validated env access (server-only)
+│   ├── error-handler.ts         # Single source of API response shapes
+│   ├── rate-limit.ts            # Best-effort in-memory limiter
 │   ├── notifications.ts         # WhatsApp, Email, n8n, logging
-│   ├── api-helpers.ts           # Server-side utilities
+│   ├── api-helpers.ts           # Auth guards + response helpers
 │   └── api-client.ts            # Client-side API fetch + formatters
 ├── hooks/                       # useAuth hook
 ├── contexts/                    # AuthContext provider
 ├── types/                       # TypeScript types
-└── middleware.ts                # Route protection
+└── proxy.ts                     # Route protection + rate limiting
 ```
+
+> Next.js 16 renamed the middleware entrypoint: route protection lives in
+> `src/proxy.ts` (exporting `proxy`), not `src/middleware.ts`.
+
+## ⚠️ Known limitations
+
+- **Rate limiting is per-process.** `src/lib/rate-limit.ts` keeps counters in
+  memory, so on Vercel or any autoscaled host the effective limit is
+  `limit × instanceCount` and resets on cold start. Back it with Redis/Upstash
+  or platform edge rate limiting before relying on it as a control.
+- **Auto-assign barber is not implemented** on `POST /api/bookings`; sending
+  `barber_id: "any"` returns a 400. The booking wizard resolves a concrete
+  barber client-side before submitting.
 
 ## 📊 Database Schema
 

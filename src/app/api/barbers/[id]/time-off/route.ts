@@ -1,24 +1,44 @@
 import { NextRequest } from 'next/server';
-import { jsonResponse, errorResponse, requireRole, getAdminClient } from '@/lib/api-helpers';
+import {
+  jsonResponse,
+  errorResponse,
+  requireRole,
+  getAdminClient,
+  isUser,
+  handleError,
+} from '@/lib/api-helpers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { validateRequest } from '@/lib/validation';
+import { z } from 'zod';
+import { logger } from '@/lib/logger';
+
+const timeOffSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal: YYYY-MM-DD'),
+  reason: z.string().max(500).optional().nullable(),
+});
 
 // GET /api/barbers/:id/time-off
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
-  const supabase = await createServerSupabaseClient();
+  try {
+    const { id } = await params;
+    const supabase = await createServerSupabaseClient();
 
-  const { data, error } = await supabase
-    .from('barber_time_off')
-    .select('*')
-    .eq('barber_id', id)
-    .gte('date', new Date().toISOString().split('T')[0])
-    .order('date');
+    const { data, error } = await supabase
+      .from('barber_time_off')
+      .select('*')
+      .eq('barber_id', id)
+      .gte('date', new Date().toISOString().split('T')[0])
+      .order('date');
 
-  if (error) return errorResponse('DB_ERROR', error.message, 500);
-  return jsonResponse(data);
+    if (error) return errorResponse('DB_ERROR', error.message, 500);
+    return jsonResponse(data);
+  } catch (e) {
+    logger.error('List time-off error', e);
+    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  }
 }
 
 // POST /api/barbers/:id/time-off — Set time off (barber or admin)
@@ -27,24 +47,52 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireRole(['barber', 'admin']);
-  if (auth instanceof Response) return auth;
+  if (!isUser(auth)) return auth;
   const { id } = await params;
 
   try {
-    const { date, reason } = await request.json();
-    if (!date) return errorResponse('VALIDATION_ERROR', 'Tanggal wajib diisi');
+    // Barber can only manage own barber profile
+    if (auth.role === 'barber') {
+      const admin = getAdminClient();
+      const { data: barber } = await admin
+        .from('barbers')
+        .select('id, user_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!barber || barber.user_id !== auth.id) {
+        return errorResponse('FORBIDDEN', 'Bukan profil barber kamu', 403);
+      }
+    }
+
+    const body = await request.json();
+    const { date, reason } = await validateRequest<{ date: string; reason?: string | null }>(
+      body,
+      timeOffSchema
+    );
 
     const admin = getAdminClient();
-    const { data, error } = await admin.from('barber_time_off').insert({
-      barber_id: id,
-      date,
-      reason: reason || null,
-    }).select().single();
+    const { data, error } = await admin
+      .from('barber_time_off')
+      .insert({
+        barber_id: id,
+        date,
+        reason: reason || null,
+      })
+      .select()
+      .single();
 
-    if (error) return errorResponse('DB_ERROR', error.message, 500);
+    if (error) {
+      if (error.code === '23505') {
+        return errorResponse('CONFLICT', 'Time-off untuk tanggal ini sudah ada', 409);
+      }
+      return errorResponse('DB_ERROR', error.message, 500);
+    }
+
+    logger.info('Time-off created', { barber_id: id, date, by: auth.id });
     return jsonResponse(data, 201);
-  } catch {
-    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  } catch (e) {
+    logger.error('Create time-off error', e);
+    return handleError(e);
   }
 }
 
@@ -54,13 +102,39 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireRole(['barber', 'admin']);
-  if (auth instanceof Response) return auth;
+  if (!isUser(auth)) return auth;
+  const { id } = await params;
 
-  const { searchParams } = new URL(request.url);
-  const timeOffId = searchParams.get('timeoff_id');
-  if (!timeOffId) return errorResponse('VALIDATION_ERROR', 'timeoff_id wajib');
+  try {
+    const { searchParams } = new URL(request.url);
+    const timeOffId = searchParams.get('timeoff_id');
+    if (!timeOffId) return errorResponse('VALIDATION_ERROR', 'timeoff_id wajib');
 
-  const admin = getAdminClient();
-  await admin.from('barber_time_off').delete().eq('id', timeOffId);
-  return jsonResponse({ deleted: true });
+    const admin = getAdminClient();
+
+    if (auth.role === 'barber') {
+      const { data: barber } = await admin
+        .from('barbers')
+        .select('id, user_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!barber || barber.user_id !== auth.id) {
+        return errorResponse('FORBIDDEN', 'Bukan profil barber kamu', 403);
+      }
+    }
+
+    const { error } = await admin
+      .from('barber_time_off')
+      .delete()
+      .eq('id', timeOffId)
+      .eq('barber_id', id);
+
+    if (error) return errorResponse('DB_ERROR', error.message, 500);
+
+    logger.info('Time-off deleted', { barber_id: id, timeoff_id: timeOffId, by: auth.id });
+    return jsonResponse({ deleted: true });
+  } catch (e) {
+    logger.error('Delete time-off error', e);
+    return errorResponse('INTERNAL_ERROR', 'Terjadi kesalahan server', 500);
+  }
 }
