@@ -5,7 +5,7 @@ import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Calendar } from '@/components/ui/calendar';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
@@ -237,6 +237,9 @@ function BookingFlow() {
                   >
                     <CardContent className="p-4 flex items-center gap-4">
                       <Avatar className="h-14 w-14">
+                        {barber.photo_url && (
+                          <AvatarImage src={barber.photo_url} alt={barber.name} className="object-cover" />
+                        )}
                         <AvatarFallback className={`text-lg font-bold ${selected ? 'bg-amber-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
                           {barber.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                         </AvatarFallback>

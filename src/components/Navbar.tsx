@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useState } from 'react';
 
 const publicLinks = [
@@ -74,6 +74,9 @@ export function Navbar() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-9 w-9 rounded-full">
                     <Avatar className="h-9 w-9">
+                      {user.avatar_url && (
+                        <AvatarImage src={user.avatar_url} alt={user.full_name} className="object-cover" />
+                      )}
                       <AvatarFallback className="bg-amber-100 text-amber-800 text-xs font-semibold">
                         {initials}
                       </AvatarFallback>

@@ -5,7 +5,7 @@ import { Footer } from '@/components/Footer';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Star, CalendarCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -60,6 +60,9 @@ export default function BarbersPage() {
                 <Card key={barber.id} className="hover:shadow-lg transition-shadow">
                   <CardContent className="p-8 flex flex-col items-center text-center space-y-4">
                     <Avatar className="h-28 w-28">
+                      {barber.photo_url && (
+                        <AvatarImage src={barber.photo_url} alt={barber.name} className="object-cover" />
+                      )}
                       <AvatarFallback className="bg-amber-100 text-amber-800 text-3xl font-bold">
                         {barber.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                       </AvatarFallback>

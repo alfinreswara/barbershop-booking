@@ -16,6 +16,7 @@ import type { Service } from '@/types/database';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { ImageUpload } from '@/components/ImageUpload';
+import Image from 'next/image';
 
 /** Price/duration are strings while editing so the inputs stay controlled. */
 type ServiceForm = {
@@ -136,7 +137,19 @@ export default function AdminServicesPage() {
           )}
           {services.map((service) => (
             <Card key={service.id} className="hover:shadow-md transition-shadow">
-              <CardContent className="p-4 flex items-center justify-between">
+              <CardContent className="p-4 flex items-center justify-between gap-4">
+                {service.image_url && (
+                  <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-md border">
+                    <Image
+                      src={service.image_url}
+                      alt={service.name}
+                      fill
+                      sizes="80px"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  </div>
+                )}
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold">{service.name}</h3>
