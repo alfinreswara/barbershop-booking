@@ -9,6 +9,12 @@
 import 'server-only';
 import { z } from 'zod';
 
+/** `Name <addr@domain>` -> `addr@domain`; a bare address is returned unchanged. */
+function extractAddress(value: string): string {
+  const match = value.match(/<([^>]+)>\s*$/);
+  return (match ? match[1] : value).trim();
+}
+
 const envSchema = z.object({
   // Supabase
   NEXT_PUBLIC_SUPABASE_URL: z.url('Invalid Supabase URL'),
@@ -18,7 +24,14 @@ const envSchema = z.object({
   // Notifications (optional)
   FONNTE_API_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
-  NOTIFICATION_FROM_EMAIL: z.email().optional(),
+  // Resend accepts both `addr@domain` and the display form `Name <addr@domain>`,
+  // so a bare z.email() would reject the documented value in .env.example.
+  NOTIFICATION_FROM_EMAIL: z
+    .string()
+    .refine((v) => z.email().safeParse(extractAddress(v)).success, {
+      message: 'Must be an email address, optionally as "Name <addr@domain>"',
+    })
+    .optional(),
 
   // n8n webhooks (optional)
   N8N_WEBHOOK_URL: z.url().optional(),
