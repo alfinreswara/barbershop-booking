@@ -13,7 +13,13 @@ export async function POST(request: NextRequest) {
     const { email } = await validateRequest<{ email: string }>(body, forgotPasswordSchema);
 
     const supabase = await createServerSupabaseClient();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+
+    // Derived from the request rather than an env default. A deployment that
+    // forgets NEXT_PUBLIC_APP_URL used to mail every user a reset link pointing
+    // at their own localhost — a silent failure nobody would notice until
+    // someone actually forgot their password. The env var still wins when set,
+    // so a proxied or custom canonical host stays correct.
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin).replace(/\/+$/, '');
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${appUrl}/auth/reset-password`,

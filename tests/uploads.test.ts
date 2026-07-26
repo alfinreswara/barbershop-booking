@@ -4,6 +4,7 @@ import {
   MAX_IMAGE_BYTES,
   buildObjectPath,
   isUploadKind,
+  objectPathFromUrl,
 } from '@/lib/uploads';
 
 describe('isUploadKind', () => {
@@ -65,5 +66,47 @@ describe('buildObjectPath', () => {
 describe('MAX_IMAGE_BYTES', () => {
   it('matches the 2 MiB limit declared on the bucket in migration 005', () => {
     expect(MAX_IMAGE_BYTES).toBe(2097152);
+  });
+});
+
+describe('objectPathFromUrl', () => {
+  const base =
+    'https://abc.supabase.co/storage/v1/object/public/images/barbers/123-abc.png';
+
+  it('recovers the path from a URL this app produced', () => {
+    expect(objectPathFromUrl(base)).toBe('barbers/123-abc.png');
+  });
+
+  it('handles a nested avatar path', () => {
+    expect(
+      objectPathFromUrl(
+        'https://abc.supabase.co/storage/v1/object/public/images/avatars/user-1/9.png'
+      )
+    ).toBe('avatars/user-1/9.png');
+  });
+
+  it('ignores a query string', () => {
+    expect(objectPathFromUrl(`${base}?v=2`)).toBe('barbers/123-abc.png');
+  });
+
+  it('returns null for images hosted elsewhere', () => {
+    // Records predating uploads point at arbitrary hosts. Treating those as
+    // ours would mean issuing deletes against files we do not own.
+    for (const url of [
+      'https://images.unsplash.com/photo-123.jpg',
+      'https://abc.supabase.co/storage/v1/object/public/other-bucket/x.png',
+      'not a url at all',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(objectPathFromUrl(url)).toBeNull();
+    }
+  });
+
+  it('round-trips a path built by buildObjectPath', () => {
+    const path = buildObjectPath('avatar', 'user-1', 'webp');
+    const url = `https://abc.supabase.co/storage/v1/object/public/images/${path}`;
+    expect(objectPathFromUrl(url)).toBe(path);
   });
 });

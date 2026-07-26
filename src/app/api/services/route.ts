@@ -14,6 +14,7 @@ import {
   validateRequest,
   type CreateServiceInput,
 } from '@/lib/validation';
+import { deleteStoredImage } from '@/lib/uploads';
 import { logger } from '@/lib/logger';
 import { z } from 'zod';
 
@@ -98,6 +99,13 @@ export async function PUT(request: NextRequest) {
     } & Partial<CreateServiceInput> & { is_active?: boolean }>(body, updateBodySchema);
 
     const admin = getAdminClient();
+
+    const { data: before } = await admin
+      .from('services')
+      .select('image_url')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data, error } = await admin
       .from('services')
       .update(updates)
@@ -106,6 +114,12 @@ export async function PUT(request: NextRequest) {
       .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+
+    // After the row is saved, so a failed update never destroys the live image.
+    if (before?.image_url && before.image_url !== data.image_url) {
+      await deleteStoredImage(before.image_url);
+    }
+
     logger.info('Service updated', { service_id: id, by: auth.id });
     return jsonResponse(data);
   } catch (e) {

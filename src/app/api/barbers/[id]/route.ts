@@ -13,6 +13,7 @@ import {
   validateRequest,
 } from '@/lib/validation';
 import { resolveBarberAccount, demoteUnlinkedAccount } from '@/lib/barber-account';
+import { deleteStoredImage } from '@/lib/uploads';
 import { logger } from '@/lib/logger';
 
 // GET /api/barbers/:id — Get barber detail with schedule
@@ -62,7 +63,7 @@ export async function PUT(
     // demoted back to customer afterwards.
     const { data: before } = await admin
       .from('barbers')
-      .select('user_id')
+      .select('user_id, photo_url')
       .eq('id', id)
       .maybeSingle();
 
@@ -82,6 +83,11 @@ export async function PUT(
 
     if (linkChanged && before?.user_id && before.user_id !== userId) {
       await demoteUnlinkedAccount(before.user_id);
+    }
+
+    // After the row is saved, so a failed update never destroys the live image.
+    if (before?.photo_url && before.photo_url !== data.photo_url) {
+      await deleteStoredImage(before.photo_url);
     }
 
     if (schedules && Array.isArray(schedules)) {

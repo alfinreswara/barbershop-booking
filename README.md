@@ -141,6 +141,35 @@ bun start
 
 Deploy to Vercel, Railway, or any Node.js host.
 
+#### Production checklist
+
+Every item here has bitten this project at least once, or fails silently.
+
+- [ ] **Set the env vars on the host.** `.env.local` is not deployed. Missing
+      Supabase keys fail loudly at first request; missing notification keys just
+      skip that channel without complaint.
+- [ ] **`NEXT_PUBLIC_APP_URL` = the real origin.** Password-reset links are
+      built from it. It falls back to the request origin rather than localhost,
+      but set it explicitly if the app sits behind a proxy.
+- [ ] **`CRON_SECRET`** — reminders return 503 until it is set, in both the app
+      and the platform's cron config. Closed by default, never open.
+- [ ] **Supabase → Authentication → URL Configuration**: add
+      `https://yourdomain.com/api/auth/callback`. Google sign-in and password
+      reset fail without it.
+- [ ] **Run all five migrations** on the production project if it is not the
+      one used in development. `FULL_MIGRATE.sql` does them in one paste.
+- [ ] **Do not run `supabase/seed.sql`** in production — it inserts demo
+      barbers and services. Add the real ones through `/admin`.
+- [ ] **Verify the sending domain in Resend** and point
+      `NOTIFICATION_FROM_EMAIL` at it. `onboarding@resend.dev` only delivers to
+      the Resend account owner, so customer email silently fails.
+- [ ] **Make the first admin by hand**: register through the UI, then
+      `UPDATE public.users SET role = 'admin' WHERE email = '...';`
+      Registration always creates a `customer`, and nothing in the UI grants
+      the admin role.
+- [ ] **Vercel Hobby is not licensed for commercial use**, and `vercel.json`
+      cron needs a paid plan.
+
 ## 📁 Project Structure
 
 ```
@@ -208,8 +237,11 @@ from the detected MIME type, never from the uploaded filename, so nothing
 scriptable lands in a public bucket. The URL field stays editable alongside the
 picker, since externally hosted images were the only option before.
 
-Old files are **not** deleted when a record's image is replaced; they simply
-stop being referenced.
+Replacing or clearing an image deletes the old object, but only when the URL
+points at this bucket — records may still hold externally hosted URLs from
+before uploads existed, and those are never ours to delete. The delete runs
+after the record is saved and is best-effort: a failure leaves an orphan, which
+is waste, not breakage.
 
 ## ⏰ Reminders
 

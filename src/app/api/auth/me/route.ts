@@ -13,6 +13,7 @@ import {
   validateRequest,
   type UpdateProfileInput,
 } from '@/lib/validation';
+import { deleteStoredImage } from '@/lib/uploads';
 import { logger } from '@/lib/logger';
 
 export async function GET() {
@@ -48,6 +49,13 @@ export async function PATCH(request: NextRequest) {
     const input = await validateRequest<UpdateProfileInput>(body, updateProfileSchema);
 
     const admin = getAdminClient();
+
+    const { data: before } = await admin
+      .from('users')
+      .select('avatar_url')
+      .eq('id', user.id)
+      .maybeSingle();
+
     const { data, error } = await admin
       .from('users')
       .update({
@@ -60,6 +68,11 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+
+    // After the row is saved, so a failed update never destroys the live image.
+    if (before?.avatar_url && before.avatar_url !== data.avatar_url) {
+      await deleteStoredImage(before.avatar_url);
+    }
 
     logger.info('Profile updated', { user_id: user.id });
     return jsonResponse(data);
