@@ -5,6 +5,20 @@ import { rangesOverlap } from '@/lib/db/locks';
 import { logger } from '@/lib/logger';
 import { addMinutes, parseISO, format, isBefore, isEqual } from 'date-fns';
 
+/**
+ * Normalise a Postgres TIME to `HH:MM:SS`.
+ *
+ * PostgREST returns TIME as `09:00:00`, but hand-edited rows can be `09:00`.
+ * Appending a blind `:00` to build an ISO string produced `09:00:00:00`, which
+ * parses as Invalid Date and silently yielded zero slots for every barber.
+ * Normalising also keeps the string comparisons against shop hours honest —
+ * `'09:00' > '09:00:00'` is false lexicographically, which is not the intent.
+ */
+function toTimeOfDay(value: string): string {
+  const [h = '00', m = '00', s = '00'] = value.split(':');
+  return `${h.padStart(2, '0')}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`;
+}
+
 // GET /api/slots/available?date=2026-07-15&barber_id=uuid&service_ids=uuid1,uuid2
 export async function GET(request: NextRequest) {
   try {
@@ -54,8 +68,8 @@ export async function GET(request: NextRequest) {
       return jsonResponse({ date, slots: [], message: 'Toko tutup pada hari ini' });
     }
 
-    const shopOpen = settings[`${dayKey}_open` as keyof typeof settings] as string;
-    const shopClose = settings[`${dayKey}_close` as keyof typeof settings] as string;
+    const shopOpen = toTimeOfDay(settings[`${dayKey}_open` as keyof typeof settings] as string);
+    const shopClose = toTimeOfDay(settings[`${dayKey}_close` as keyof typeof settings] as string);
 
     // 4. Barbers
     let barbersQuery = admin
@@ -86,9 +100,8 @@ export async function GET(request: NextRequest) {
 
     // 6. Existing active bookings for the day (overlap-safe window)
     // Use a wide window so timezone offsets don't drop edge bookings
-    const dateStart = `${date}T00:00:00.000Z`;
-    const dateEnd = `${date}T23:59:59.999Z`;
-    // Also pull previous/next day edges via ISO local +07 common path handled by overlap check
+    // Widened by a day on each side so a booking that starts late the previous
+    // day, or ends early the next, still shows up in the overlap check.
     const windowStart = new Date(`${date}T00:00:00+07:00`);
     windowStart.setDate(windowStart.getDate() - 1);
     const windowEnd = new Date(`${date}T23:59:59+07:00`);
@@ -114,12 +127,14 @@ export async function GET(request: NextRequest) {
           return { barber_id: barber.id, barber_name: barber.name, available_times: [] as string[] };
         }
 
-        const barberStart = schedule.start_time > shopOpen ? schedule.start_time : shopOpen;
-        const barberEnd = schedule.end_time < shopClose ? schedule.end_time : shopClose;
+        const scheduleStart = toTimeOfDay(schedule.start_time);
+        const scheduleEnd = toTimeOfDay(schedule.end_time);
+        const barberStart = scheduleStart > shopOpen ? scheduleStart : shopOpen;
+        const barberEnd = scheduleEnd < shopClose ? scheduleEnd : shopClose;
 
         const slots: string[] = [];
-        let current = parseISO(`${date}T${barberStart}:00+07:00`);
-        const endLimit = parseISO(`${date}T${barberEnd}:00+07:00`);
+        let current = parseISO(`${date}T${barberStart}+07:00`);
+        const endLimit = parseISO(`${date}T${barberEnd}+07:00`);
 
         const barberBookings = (existingBookings || []).filter((b) => b.barber_id === barber.id);
 
@@ -154,10 +169,6 @@ export async function GET(request: NextRequest) {
           available_times: slots,
         };
       });
-
-    // silence unused vars from widened window constants (kept for clarity/docs)
-    void dateStart;
-    void dateEnd;
 
     return jsonResponse({ date, total_duration: totalDuration, slots: result });
   } catch (e) {
