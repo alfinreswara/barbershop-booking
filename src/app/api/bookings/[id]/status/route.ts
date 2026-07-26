@@ -13,10 +13,11 @@ import {
 } from '@/lib/validation';
 import {
   triggerN8nWebhook,
-  logNotification,
-  sendWhatsApp,
+  notifyCustomer,
   bookingCancelledMessage,
+  reviewRequestMessage,
 } from '@/lib/notifications';
+import { getAppUrl } from '@/lib/env';
 import { logBooking, logger } from '@/lib/logger';
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
@@ -51,7 +52,7 @@ export async function PATCH(
 
     const { data: booking, error: getError } = await admin
       .from('bookings')
-      .select('*, users:customer_id(full_name, phone, email), barbers:barber_id(id, user_id)')
+      .select('*, users:customer_id(full_name, phone, email), barbers:barber_id(id, name, user_id)')
       .eq('id', id)
       .single();
 
@@ -106,27 +107,35 @@ export async function PATCH(
       phone?: string;
       email?: string;
     } | null;
+    const barberName = (booking.barbers as { name?: string } | null)?.name;
 
-    if (status === 'CANCELLED' && customer?.phone) {
-      try {
-        const waResult = await sendWhatsApp(
-          customer.phone,
-          bookingCancelledMessage({
-            customerName: customer.full_name || 'Pelanggan',
-            bookingNumber: booking.booking_number,
-            reason: 'Dibatalkan oleh admin',
-          })
-        );
-        await logNotification({
-          bookingId: id,
-          recipientId: booking.customer_id,
-          channel: 'whatsapp',
-          type: 'booking_cancelled_by_admin',
-          status: waResult.success ? 'sent' : 'failed',
-        });
-      } catch (e) {
-        logger.warn('WhatsApp failed after status cancel', { error: String(e) });
-      }
+    if (status === 'CANCELLED' && customer) {
+      await notifyCustomer({
+        bookingId: id,
+        recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
+        type: 'booking_cancelled_by_admin',
+        subject: `Booking ${booking.booking_number} dibatalkan`,
+        message: bookingCancelledMessage({
+          customerName: customer.full_name || 'Pelanggan',
+          bookingNumber: booking.booking_number,
+          reason: 'Dibatalkan oleh admin',
+        }),
+      });
+    }
+
+    // Ask for a review once the visit is done.
+    if (status === 'COMPLETED' && customer) {
+      await notifyCustomer({
+        bookingId: id,
+        recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
+        type: 'review_request',
+        subject: 'Bagaimana pengalamanmu?',
+        message: reviewRequestMessage({
+          customerName: customer.full_name || 'Pelanggan',
+          barberName: barberName || 'barber kami',
+          reviewUrl: `${getAppUrl()}/dashboard`,
+        }),
+      });
     }
 
     return jsonResponse(data);

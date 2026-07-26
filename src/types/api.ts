@@ -59,6 +59,8 @@ export interface BookingWithRelations extends Booking {
 /** Barber row with its weekly schedule eager-loaded (/api/barbers). */
 export interface BarberWithSchedules extends Barber {
   barber_schedules?: BarberSchedule[];
+  /** Linked operator account. Only embedded for admin callers. */
+  users?: Pick<User, 'id' | 'email' | 'full_name'> | null;
 }
 
 /** Review row joined with its author (/api/reviews). */

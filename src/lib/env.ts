@@ -38,6 +38,8 @@ const envSchema = z.object({
   N8N_WEBHOOK_SECRET: z.string().optional(),
 
   // Application
+  NEXT_PUBLIC_APP_URL: z.url().default('http://localhost:3000'),
+  CRON_SECRET: z.string().optional(),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 });
 
@@ -63,6 +65,8 @@ export function getEnv(): Env {
     NOTIFICATION_FROM_EMAIL: process.env.NOTIFICATION_FROM_EMAIL,
     N8N_WEBHOOK_URL: process.env.N8N_WEBHOOK_URL,
     N8N_WEBHOOK_SECRET: process.env.N8N_WEBHOOK_SECRET,
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    CRON_SECRET: process.env.CRON_SECRET,
     NODE_ENV: process.env.NODE_ENV,
   });
 
@@ -77,6 +81,15 @@ export function getEnv(): Env {
 
   validatedEnv = result.data;
   return validatedEnv;
+}
+
+/**
+ * Public base URL, without a trailing slash so callers can append paths.
+ * Used to build links inside notifications, which are read outside the browser
+ * and therefore cannot use relative URLs.
+ */
+export function getAppUrl(): string {
+  return getEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, '');
 }
 
 /**

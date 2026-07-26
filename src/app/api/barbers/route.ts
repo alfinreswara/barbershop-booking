@@ -13,17 +13,33 @@ import {
   validateRequest,
   type CreateBarberInput,
 } from '@/lib/validation';
+import { resolveBarberAccount } from '@/lib/barber-account';
+import { getCurrentUser } from '@/lib/api-helpers';
 import { logger } from '@/lib/logger';
 
-// GET /api/barbers — List active barbers (public)
+// GET /api/barbers — List barbers. Public callers see active ones only.
 export async function GET() {
   try {
+    const viewer = await getCurrentUser();
+    const isAdmin = viewer?.role === 'admin';
+
     const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase
+
+    // The linked account's email is only embedded for admins — this endpoint is
+    // public, and barbers' login addresses are not.
+    let query = supabase
       .from('barbers')
-      .select('*, barber_schedules(*)')
-      .eq('is_active', true)
+      .select(
+        isAdmin
+          ? '*, barber_schedules(*), users:user_id(id, email, full_name)'
+          : '*, barber_schedules(*)'
+      )
       .order('name');
+
+    // Admins manage deactivated barbers too, so only public callers are filtered.
+    if (!isAdmin) query = query.eq('is_active', true);
+
+    const { data, error } = await query;
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
     return jsonResponse(data);
@@ -40,12 +56,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const input = await validateRequest<CreateBarberInput & { photo_url?: string }>(
-      body,
-      createBarberSchema
-    );
+    const input = await validateRequest<CreateBarberInput>(body, createBarberSchema);
 
     const admin = getAdminClient();
+
+    // Resolved before the insert so a bad email fails with 400 instead of
+    // leaving an orphan barber row behind.
+    const userId = input.account_email
+      ? await resolveBarberAccount(input.account_email)
+      : null;
 
     const { data: barber, error } = await admin
       .from('barbers')
@@ -53,7 +72,8 @@ export async function POST(request: NextRequest) {
         name: input.name,
         bio: input.bio || null,
         specialities: input.specialities || [],
-        photo_url: (body as { photo_url?: string }).photo_url || null,
+        photo_url: input.photo_url || null,
+        user_id: userId,
         is_active: true,
         avg_rating: 0,
         total_reviews: 0,

@@ -7,7 +7,11 @@ import {
   isUser,
   handleError,
 } from '@/lib/api-helpers';
-import { triggerN8nWebhook, sendWhatsApp, logNotification } from '@/lib/notifications';
+import {
+  triggerN8nWebhook,
+  notifyCustomer,
+  bookingRescheduledMessage,
+} from '@/lib/notifications';
 import {
   rescheduleBookingSchema,
   validateRequest,
@@ -36,7 +40,7 @@ export async function PATCH(
     const admin = getAdminClient();
     const { data: booking, error: getError } = await admin
       .from('bookings')
-      .select('*, users:customer_id(full_name, phone)')
+      .select('*, users:customer_id(full_name, phone, email)')
       .eq('id', id)
       .single();
 
@@ -122,23 +126,24 @@ export async function PATCH(
       logger.warn('n8n webhook failed after reschedule', { error: String(e) });
     }
 
-    const customer = booking.users as { full_name?: string; phone?: string } | null;
-    if (customer?.phone) {
-      try {
-        const waResult = await sendWhatsApp(
-          customer.phone,
-          `📅 Booking Direschedule\n\nHalo ${customer.full_name}, booking ${booking.booking_number} berhasil direschedule.\n\nJadwal baru: ${format(newStart, 'dd MMMM yyyy HH:mm', { locale: localeId })}\n\nSampai jumpa! 💈`
-        );
-        await logNotification({
-          bookingId: id,
-          recipientId: booking.customer_id,
-          channel: 'whatsapp',
-          type: 'booking_rescheduled',
-          status: waResult.success ? 'sent' : 'failed',
-        });
-      } catch (e) {
-        logger.warn('WhatsApp failed after reschedule', { error: String(e) });
-      }
+    const customer = booking.users as {
+      full_name?: string;
+      phone?: string;
+      email?: string;
+    } | null;
+
+    if (customer) {
+      await notifyCustomer({
+        bookingId: id,
+        recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
+        type: 'booking_rescheduled',
+        subject: `Booking ${booking.booking_number} dijadwalkan ulang`,
+        message: bookingRescheduledMessage({
+          customerName: customer.full_name || 'Pelanggan',
+          bookingNumber: booking.booking_number,
+          newSchedule: format(newStart, 'dd MMMM yyyy HH:mm', { locale: localeId }),
+        }),
+      });
     }
 
     return jsonResponse(data);

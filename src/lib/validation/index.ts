@@ -6,13 +6,23 @@ import { z } from 'zod';
 import type { ApiError } from '@/types/api';
 
 export class ValidationError extends Error implements ApiError {
-  code = 'VALIDATION_ERROR';
+  code: string;
   details: Record<string, unknown>;
 
-  constructor(message: string, details: Record<string, unknown>) {
+  /**
+   * @param code Machine-readable code the client can branch on. Defaults to
+   * VALIDATION_ERROR; pass a specific one (ACCOUNT_NOT_FOUND, …) when the
+   * caller needs to tell rejections apart rather than just show the message.
+   */
+  constructor(
+    message: string,
+    details: Record<string, unknown>,
+    code = 'VALIDATION_ERROR'
+  ) {
     super(message);
     this.name = 'ValidationError';
     this.details = details;
+    this.code = code;
   }
 }
 

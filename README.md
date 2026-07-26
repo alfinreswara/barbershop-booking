@@ -67,6 +67,10 @@ variables are set:
 - n8n: `N8N_WEBHOOK_URL` **and** `N8N_WEBHOOK_SECRET` (the secret is required so
   the webhook is never posted unauthenticated)
 
+Also:
+- `NEXT_PUBLIC_APP_URL` — absolute base for links inside notifications
+- `CRON_SECRET` — bearer token guarding `/api/cron/reminders`
+
 All variables are validated on first use by `src/lib/env.ts`; a missing or
 malformed value fails with a named error instead of a runtime `undefined`.
 
@@ -151,15 +155,40 @@ src/
 > Next.js 16 renamed the middleware entrypoint: route protection lives in
 > `src/proxy.ts` (exporting `proxy`), not `src/middleware.ts`.
 
+## 👤 Giving a barber access to /barber
+
+`/barber` finds the signed-in barber through `barbers.user_id`, so a barber row
+with no linked account has no dashboard. To connect one:
+
+1. The barber registers normally at `/auth/register`.
+2. An admin opens **Admin → Barber → Edit** and fills **Email akun barber**.
+
+Linking promotes that account from `customer` to `barber`; clearing the field
+unlinks it and drops the role back to `customer`. One account per barber —
+reusing an account is rejected with `ACCOUNT_ALREADY_LINKED`. Admins who also
+cut hair keep their `admin` role when linked.
+
+## ⏰ Reminders
+
+`GET /api/cron/reminders` sends 24-hour and 2-hour reminders. `vercel.json`
+schedules it hourly, and each run covers a one-hour window — if you change the
+cron interval, widen the window in the route to match or bookings will be
+skipped. Already-sent reminders are detected via `notification_logs`, so a
+retried run will not message anyone twice.
+
+The endpoint requires `Authorization: Bearer $CRON_SECRET`. With no secret
+configured it returns 503 rather than running unauthenticated.
+
 ## ⚠️ Known limitations
 
 - **Rate limiting is per-process.** `src/lib/rate-limit.ts` keeps counters in
   memory, so on Vercel or any autoscaled host the effective limit is
   `limit × instanceCount` and resets on cold start. Back it with Redis/Upstash
   or platform edge rate limiting before relying on it as a control.
-- **Auto-assign barber is not implemented** on `POST /api/bookings`; sending
-  `barber_id: "any"` returns a 400. The booking wizard resolves a concrete
-  barber client-side before submitting.
+- **No image uploads.** `photo_url` and `image_url` accept URLs only; host the
+  files elsewhere or add a Supabase Storage bucket.
+- **No automated tests.** Nothing is covered by a test suite.
+- **No payment integration.** The flow assumes payment happens in the shop.
 
 ## 📊 Database Schema
 

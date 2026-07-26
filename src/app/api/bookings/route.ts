@@ -11,8 +11,7 @@ import {
 } from '@/lib/api-helpers';
 import {
   triggerN8nWebhook,
-  logNotification,
-  sendWhatsApp,
+  notifyCustomer,
   bookingConfirmedMessage,
 } from '@/lib/notifications';
 import {
@@ -80,41 +79,72 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     const bufferMinutes = settings?.buffer_time_min ?? 10;
 
-    // Resolve barber — support explicit id (auto-assign 'any' can be added later)
+    let barber: { id: string; name: string } | null = null;
+
     if (barber_id === 'any') {
-      return errorResponse(
-        'VALIDATION_ERROR',
-        'Pilih barber spesifik. Auto-assign belum didukung di endpoint ini.',
-        400
+      // Auto-assign: take the first active barber who is free for the whole
+      // window. The DB constraint still arbitrates if two requests race for the
+      // same person, so this only needs to be a good first guess.
+      const { data: candidates, error: candidatesError } = await admin
+        .from('barbers')
+        .select('id, name')
+        .eq('is_active', true)
+        .order('name');
+
+      if (candidatesError) {
+        return errorResponse('DB_ERROR', candidatesError.message, 500);
+      }
+
+      for (const candidate of candidates || []) {
+        const free = await acquireSlotLock(
+          candidate.id,
+          startDate.toISOString(),
+          endDate.toISOString(),
+          { bufferMinutes }
+        );
+        if (free) {
+          barber = candidate;
+          break;
+        }
+      }
+
+      if (!barber) {
+        return errorResponse(
+          'SLOT_NOT_AVAILABLE',
+          'Tidak ada barber yang tersedia pada waktu tersebut',
+          409
+        );
+      }
+    } else {
+      const { data: found, error: barberError } = await admin
+        .from('barbers')
+        .select('id, name, is_active')
+        .eq('id', barber_id)
+        .maybeSingle();
+
+      if (barberError) {
+        return errorResponse('DB_ERROR', barberError.message, 500);
+      }
+      if (!found || !found.is_active) {
+        return errorResponse('NOT_FOUND', 'Barber tidak ditemukan atau nonaktif', 404);
+      }
+
+      // App-layer overlap pre-check (includes buffer)
+      const slotFree = await acquireSlotLock(
+        found.id,
+        startDate.toISOString(),
+        endDate.toISOString(),
+        { bufferMinutes }
       );
-    }
+      if (!slotFree) {
+        return errorResponse(
+          'SLOT_NOT_AVAILABLE',
+          'Slot waktu yang dipilih sudah tidak tersedia',
+          409
+        );
+      }
 
-    const { data: barber, error: barberError } = await admin
-      .from('barbers')
-      .select('id, name, is_active')
-      .eq('id', barber_id)
-      .maybeSingle();
-
-    if (barberError) {
-      return errorResponse('DB_ERROR', barberError.message, 500);
-    }
-    if (!barber || !barber.is_active) {
-      return errorResponse('NOT_FOUND', 'Barber tidak ditemukan atau nonaktif', 404);
-    }
-
-    // App-layer overlap pre-check (includes buffer)
-    const slotFree = await acquireSlotLock(
-      barber.id,
-      startDate.toISOString(),
-      endDate.toISOString(),
-      { bufferMinutes }
-    );
-    if (!slotFree) {
-      return errorResponse(
-        'SLOT_NOT_AVAILABLE',
-        'Slot waktu yang dipilih sudah tidak tersedia',
-        409
-      );
+      barber = found;
     }
 
     // Booking number
@@ -195,31 +225,21 @@ export async function POST(request: NextRequest) {
       logger.warn('n8n webhook failed after booking create', { error: String(e) });
     }
 
-    if (user.phone) {
-      try {
-        const waResult = await sendWhatsApp(
-          user.phone,
-          bookingConfirmedMessage({
-            customerName: user.full_name,
-            services: services.map((s) => s.name).join(', '),
-            barberName: barber.name || 'Barber',
-            date: format(startDate, 'dd MMMM yyyy', { locale: localeId }),
-            time: format(startDate, 'HH:mm'),
-            totalPrice: formatPrice(totalPrice),
-            bookingNumber,
-          })
-        );
-        await logNotification({
-          bookingId: booking.id,
-          recipientId: user.id,
-          channel: 'whatsapp',
-          type: 'booking_created',
-          status: waResult.success ? 'sent' : 'failed',
-        });
-      } catch (e) {
-        logger.warn('WhatsApp notification failed after booking create', { error: String(e) });
-      }
-    }
+    await notifyCustomer({
+      bookingId: booking.id,
+      recipient: user,
+      type: 'booking_created',
+      subject: `Booking ${bookingNumber} dikonfirmasi`,
+      message: bookingConfirmedMessage({
+        customerName: user.full_name,
+        services: services.map((s) => s.name).join(', '),
+        barberName: barber.name || 'Barber',
+        date: format(startDate, 'dd MMMM yyyy', { locale: localeId }),
+        time: format(startDate, 'HH:mm'),
+        totalPrice: formatPrice(totalPrice),
+        bookingNumber,
+      }),
+    });
 
     return jsonResponse({ ...booking, services: bookingServices }, 201);
   } catch (e) {

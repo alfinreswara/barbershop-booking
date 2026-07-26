@@ -12,6 +12,7 @@ import {
   updateBarberSchema,
   validateRequest,
 } from '@/lib/validation';
+import { resolveBarberAccount, demoteUnlinkedAccount } from '@/lib/barber-account';
 import { logger } from '@/lib/logger';
 
 // GET /api/barbers/:id — Get barber detail with schedule
@@ -50,18 +51,38 @@ export async function PUT(
     const body = await request.json();
     const { schedules, ...rawUpdates } = body;
 
-    const updates = await validateRequest(rawUpdates, updateBarberSchema);
+    const { account_email: accountEmail, ...updates } = await validateRequest(
+      rawUpdates,
+      updateBarberSchema
+    );
 
     const admin = getAdminClient();
 
+    // Remember who was linked before, so an account dropped by this edit can be
+    // demoted back to customer afterwards.
+    const { data: before } = await admin
+      .from('barbers')
+      .select('user_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    // `undefined` means the field was not submitted — leave the link untouched.
+    // An empty string is an explicit unlink.
+    const linkChanged = accountEmail !== undefined;
+    const userId = linkChanged ? await resolveBarberAccount(accountEmail, id) : undefined;
+
     const { data, error } = await admin
       .from('barbers')
-      .update(updates)
+      .update(linkChanged ? { ...updates, user_id: userId } : updates)
       .eq('id', id)
       .select()
       .single();
 
     if (error) return errorResponse('DB_ERROR', error.message, 500);
+
+    if (linkChanged && before?.user_id && before.user_id !== userId) {
+      await demoteUnlinkedAccount(before.user_id);
+    }
 
     if (schedules && Array.isArray(schedules)) {
       await admin.from('barber_schedules').delete().eq('barber_id', id);

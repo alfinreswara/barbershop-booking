@@ -54,6 +54,13 @@ export async function sendEmail(to: string, subject: string, html: string) {
       }),
     });
     const data = await res.json();
+    // Resend answers 4xx with a JSON body rather than throwing. Without this
+    // check a rejected send (unverified domain, sandbox recipient limits) was
+    // recorded in notification_logs as `sent`.
+    if (!res.ok) {
+      logger.warn('Email rejected by provider', { status: res.status, response: data });
+      return { success: false, error: `Resend ${res.status}`, data };
+    }
     return { success: true, data };
   } catch (error) {
     logger.error('Email send error', error);
@@ -86,6 +93,83 @@ export async function triggerN8nWebhook(event: string, payload: Record<string, u
     logger.error('n8n webhook error', error);
     return { success: false, error: String(error) };
   }
+}
+
+// =============================================
+// Combined customer notification
+// =============================================
+
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/**
+ * Render a plain-text template as email HTML.
+ *
+ * The templates below are written for WhatsApp; reusing them verbatim keeps the
+ * two channels from drifting apart. Escaping matters because customer-supplied
+ * values (names, cancellation reasons) are interpolated into them.
+ */
+function textToHtml(text: string): string {
+  const escaped = text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+  return `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.6;white-space:pre-wrap">${escaped}</div>`;
+}
+
+/**
+ * Send one notification over every channel the customer can be reached on and
+ * record each attempt.
+ *
+ * Notifications are best-effort: a failing provider must never fail the booking
+ * that triggered it, so everything here is caught and logged. Channels are
+ * attempted in parallel — awaiting them in sequence added the WhatsApp timeout
+ * to the email timeout on the request's critical path.
+ */
+export async function notifyCustomer(params: {
+  bookingId: string;
+  recipient: { id: string; phone?: string | null; email?: string | null };
+  type: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  const { bookingId, recipient, type, subject, message } = params;
+
+  const attempts: Promise<void>[] = [];
+
+  if (recipient.phone) {
+    attempts.push(
+      (async () => {
+        const result = await sendWhatsApp(recipient.phone!, message);
+        await logNotification({
+          bookingId,
+          recipientId: recipient.id,
+          channel: 'whatsapp',
+          type,
+          status: result.success ? 'sent' : 'failed',
+        });
+      })().catch((e) => logger.warn('WhatsApp notification failed', { type, error: String(e) }))
+    );
+  }
+
+  if (recipient.email) {
+    attempts.push(
+      (async () => {
+        const result = await sendEmail(recipient.email!, subject, textToHtml(message));
+        await logNotification({
+          bookingId,
+          recipientId: recipient.id,
+          channel: 'email',
+          type,
+          status: result.success ? 'sent' : 'failed',
+        });
+      })().catch((e) => logger.warn('Email notification failed', { type, error: String(e) }))
+    );
+  }
+
+  await Promise.all(attempts);
 }
 
 // =============================================
@@ -161,6 +245,20 @@ ${intro}
 • No. Booking: ${data.bookingNumber}
 
 Jangan lupa ya! 💈`;
+}
+
+export function bookingRescheduledMessage(data: {
+  customerName: string;
+  bookingNumber: string;
+  newSchedule: string;
+}) {
+  return `📅 Booking Dijadwalkan Ulang
+
+Halo ${data.customerName}, booking ${data.bookingNumber} berhasil dijadwalkan ulang.
+
+Jadwal baru: ${data.newSchedule}
+
+Sampai jumpa! 💈`;
 }
 
 export function reviewRequestMessage(data: {

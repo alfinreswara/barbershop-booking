@@ -57,11 +57,17 @@
 ### Phase 6: Frontend Pages - Barber
 - [x] Today's Schedule /barber
 - [x] Time Off — a tab inside /barber, not a separate /barber/time-off route
+- [x] Link a barber to a login account (Admin → Barber → Email akun barber)
 
 ### Phase 7: Integrations
 - [x] n8n webhook endpoints
 - [x] WhatsApp notification helper
 - [x] Email notification helper
+- [x] Both channels wired into create / cancel / reschedule / complete
+- [x] Scheduled reminders (H-1 and 2 hours) via /api/cron/reminders
+- [ ] Automated tests
+- [ ] Image uploads (Supabase Storage)
+- [ ] Payment integration
 
 ### Phase 8: Package & Deliver
 - [x] README with deploy instructions

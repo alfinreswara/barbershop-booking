@@ -41,10 +41,16 @@ export const updateServiceSchema = createServiceSchema.partial().extend({
 });
 
 // Barber schemas
+// Seconds are optional: the form submits HH:MM but Postgres returns HH:MM:SS,
+// so a schedule loaded from the DB and saved back must still validate.
+const timeOfDay = z
+  .string()
+  .regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Format: HH:MM');
+
 export const barberScheduleSchema = z.object({
   day_of_week: z.number().int().min(0).max(6),
-  start_time: z.string().regex(/^\d{2}:\d{2}$/, 'Format: HH:MM'),
-  end_time: z.string().regex(/^\d{2}:\d{2}$/, 'Format: HH:MM'),
+  start_time: timeOfDay,
+  end_time: timeOfDay,
   is_working: z.boolean(),
 });
 
@@ -52,7 +58,13 @@ export const createBarberSchema = z.object({
   name: z.string().min(1, 'Nama barber wajib diisi').max(100),
   bio: z.string().optional(),
   specialities: z.array(z.string()).optional(),
+  photo_url: z.url().optional().or(z.string().length(0)),
   schedules: z.array(barberScheduleSchema).optional(),
+  // Email of an existing account to operate this barber. The route resolves it
+  // to users.id, stores it as barbers.user_id, and promotes that account to the
+  // `barber` role — without the link, /barber has no way to tell whose
+  // schedule to show. Empty string unlinks.
+  account_email: z.union([z.email('Email tidak valid'), z.literal('')]).optional(),
 });
 
 export const updateBarberSchema = createBarberSchema.partial().extend({

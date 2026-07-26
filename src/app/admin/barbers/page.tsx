@@ -22,7 +22,15 @@ export default function AdminBarbersPage() {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editId, setEditId] = useState('');
-  const [form, setForm] = useState({ name: '', bio: '', specialities: '' as string, is_active: true });
+  const emptyForm = {
+    name: '',
+    bio: '',
+    specialities: '' as string,
+    photo_url: '',
+    account_email: '',
+    is_active: true,
+  };
+  const [form, setForm] = useState(emptyForm);
 
   const fetchBarbers = useCallback(async () => {
     const res = await apiFetch<BarberWithSchedules[]>('/api/barbers');
@@ -40,21 +48,28 @@ export default function AdminBarbersPage() {
     if (!form.name) { toast.error('Nama wajib diisi'); return; }
 
     const specialities = form.specialities.split(',').map((s) => s.trim()).filter(Boolean);
+    const payload = {
+      name: form.name,
+      bio: form.bio,
+      specialities,
+      photo_url: form.photo_url.trim(),
+      // Always sent, including empty, so clearing the field unlinks the account.
+      account_email: form.account_email.trim(),
+    };
 
-    if (editId) {
-      const res = await apiFetch(`/api/barbers/${editId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ name: form.name, bio: form.bio, specialities, is_active: form.is_active }),
-      });
-      if (res.success) { toast.success('Barber diupdate'); fetchBarbers(); setDialogOpen(false); }
-      else toast.error(res.error?.message || 'Gagal');
+    const res = editId
+      ? await apiFetch(`/api/barbers/${editId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ ...payload, is_active: form.is_active }),
+        })
+      : await apiFetch('/api/barbers', { method: 'POST', body: JSON.stringify(payload) });
+
+    if (res.success) {
+      toast.success(editId ? 'Barber diupdate' : 'Barber ditambahkan');
+      fetchBarbers();
+      setDialogOpen(false);
     } else {
-      const res = await apiFetch('/api/barbers', {
-        method: 'POST',
-        body: JSON.stringify({ name: form.name, bio: form.bio, specialities }),
-      });
-      if (res.success) { toast.success('Barber ditambahkan'); fetchBarbers(); setDialogOpen(false); }
-      else toast.error(res.error?.message || 'Gagal');
+      toast.error(res.error?.message || 'Gagal');
     }
   };
 
@@ -67,7 +82,7 @@ export default function AdminBarbersPage() {
             <Link href="/admin"><ArrowLeft className="h-5 w-5" /></Link>
           </Button>
           <h1 className="text-2xl font-bold flex-1">Kelola Barber</h1>
-          <Button className="bg-amber-600 hover:bg-amber-700" onClick={() => { setEditId(''); setForm({ name: '', bio: '', specialities: '', is_active: true }); setDialogOpen(true); }}>
+          <Button className="bg-amber-600 hover:bg-amber-700" onClick={() => { setEditId(''); setForm(emptyForm); setDialogOpen(true); }}>
             <Plus className="mr-2 h-4 w-4" /> Tambah Barber
           </Button>
         </div>
@@ -118,6 +133,8 @@ export default function AdminBarbersPage() {
                     name: barber.name,
                     bio: barber.bio || '',
                     specialities: (barber.specialities || []).join(', '),
+                    photo_url: barber.photo_url || '',
+                    account_email: barber.users?.email || '',
                     is_active: barber.is_active,
                   });
                   setDialogOpen(true);
@@ -146,6 +163,27 @@ export default function AdminBarbersPage() {
               <div className="space-y-2">
                 <Label>Spesialisasi (pisahkan koma)</Label>
                 <Input value={form.specialities} onChange={(e) => setForm({ ...form, specialities: e.target.value })} placeholder="Fade, Pompadour, Beard" />
+              </div>
+              <div className="space-y-2">
+                <Label>URL Foto</Label>
+                <Input
+                  value={form.photo_url}
+                  onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
+                  placeholder="https://..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Email akun barber</Label>
+                <Input
+                  type="email"
+                  value={form.account_email}
+                  onChange={(e) => setForm({ ...form, account_email: e.target.value })}
+                  placeholder="barber@email.com"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Akun harus sudah terdaftar. Menghubungkannya membuat akun itu bisa membuka
+                  panel /barber dan melihat jadwalnya. Kosongkan untuk memutus tautan.
+                </p>
               </div>
               {editId && (
                 <div className="flex items-center justify-between">

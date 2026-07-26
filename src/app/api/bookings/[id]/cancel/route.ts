@@ -14,8 +14,7 @@ import {
 } from '@/lib/validation';
 import {
   triggerN8nWebhook,
-  sendWhatsApp,
-  logNotification,
+  notifyCustomer,
   bookingCancelledMessage,
 } from '@/lib/notifications';
 import { logBooking, logger } from '@/lib/logger';
@@ -47,7 +46,7 @@ export async function PATCH(
     const admin = getAdminClient();
     const { data: booking, error: getError } = await admin
       .from('bookings')
-      .select('*, users:customer_id(full_name, phone)')
+      .select('*, users:customer_id(full_name, phone, email)')
       .eq('id', id)
       .single();
 
@@ -109,28 +108,26 @@ export async function PATCH(
       logger.warn('n8n webhook failed after cancel', { error: String(e) });
     }
 
-    const customer = booking.users as { full_name?: string; phone?: string } | null;
-    // Notify customer when admin cancels
-    if (user.role === 'admin' && customer?.phone) {
-      try {
-        const waResult = await sendWhatsApp(
-          customer.phone,
-          bookingCancelledMessage({
-            customerName: customer.full_name || 'Pelanggan',
-            bookingNumber: booking.booking_number,
-            reason: reason || 'Dibatalkan oleh admin',
-          })
-        );
-        await logNotification({
-          bookingId: id,
-          recipientId: booking.customer_id,
-          channel: 'whatsapp',
-          type: 'booking_cancelled_by_admin',
-          status: waResult.success ? 'sent' : 'failed',
-        });
-      } catch (e) {
-        logger.warn('WhatsApp failed after admin cancel', { error: String(e) });
-      }
+    const customer = booking.users as {
+      full_name?: string;
+      phone?: string;
+      email?: string;
+    } | null;
+
+    // Only when an admin cancels — a customer cancelling their own booking does
+    // not need to be told about it.
+    if (user.role === 'admin' && customer) {
+      await notifyCustomer({
+        bookingId: id,
+        recipient: { id: booking.customer_id, phone: customer.phone, email: customer.email },
+        type: 'booking_cancelled_by_admin',
+        subject: `Booking ${booking.booking_number} dibatalkan`,
+        message: bookingCancelledMessage({
+          customerName: customer.full_name || 'Pelanggan',
+          bookingNumber: booking.booking_number,
+          reason: reason || 'Dibatalkan oleh admin',
+        }),
+      });
     }
 
     return jsonResponse(data);

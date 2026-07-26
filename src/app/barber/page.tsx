@@ -27,39 +27,35 @@ export default function BarberDashboardPage() {
   const [timeOffs, setTimeOffs] = useState<BarberTimeOff[]>([]);
   const [loading, setLoading] = useState(true);
   const [barberId, setBarberId] = useState('');
+  // Signed in with the barber role but no barbers row points at this account.
+  const [notLinked, setNotLinked] = useState(false);
   const [newTimeOffDate, setNewTimeOffDate] = useState<Date | undefined>();
   const [newTimeOffReason, setNewTimeOffReason] = useState('');
   const [addingTimeOff, setAddingTimeOff] = useState(false);
 
-  // Find barber_id from user — barber user links to barber table via user_id
+  // Resolve strictly by the account link. There used to be a "if there is only
+  // one barber, assume it's you" fallback, which handed a stranger's schedule —
+  // and the power to complete their bookings — to any barber-role account.
   const findBarberId = useCallback(async () => {
     const res = await apiFetch<BarberWithSchedules[]>('/api/barbers');
-    if (res.data) {
-      const barbersList = res.data;
-      // Match by user_id or search for linked barber
-      const linked = barbersList.find((b) => b.user_id === user?.id);
-      if (linked) {
-        setBarberId(linked.id);
-        return linked.id;
-      }
-      // Fallback: if only 1 barber, use that
-      if (barbersList.length === 1) {
-        setBarberId(barbersList[0].id);
-        return barbersList[0].id;
-      }
-    }
-    return '';
+    const linked = res.data?.find((b) => b.user_id === user?.id);
+    if (!linked) return '';
+    setBarberId(linked.id);
+    return linked.id;
   }, [user]);
 
   const fetchData = useCallback(async () => {
     const bId = barberId || (await findBarberId());
     if (!bId) {
+      setNotLinked(true);
       setLoading(false);
       return;
     }
+    setNotLinked(false);
 
-    // Fetch today's bookings using admin endpoint with status filters
-    const res = await apiFetch<BookingWithRelations[]>('/api/bookings/my');
+    // Bookings assigned to this barber — /api/bookings/my is customer-scoped and
+    // would return the appointments they booked for themselves instead.
+    const res = await apiFetch<BookingWithRelations[]>('/api/bookings/assigned');
     if (res.data) {
       setTodayBookings(
         res.data.filter(
@@ -133,6 +129,19 @@ export default function BarberDashboardPage() {
       <Navbar />
       <div className="container mx-auto px-4 py-8 flex-1 max-w-5xl">
         <h1 className="text-2xl font-bold mb-6">Panel Barber</h1>
+
+        {notLinked && !loading && (
+          <Card className="mb-6 border-amber-300 bg-amber-50">
+            <CardContent className="p-6">
+              <p className="font-medium text-amber-900">Akun belum terhubung ke data barber</p>
+              <p className="text-sm text-amber-800 mt-1">
+                Jadwal dan time-off tidak bisa ditampilkan sampai admin menghubungkan akun{' '}
+                <span className="font-mono">{user?.email}</span> ke salah satu barber lewat menu
+                Admin &rarr; Barber &rarr; Edit &rarr; Email akun barber.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Quick Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
