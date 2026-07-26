@@ -9,20 +9,26 @@ import { Scissors, Clock, CalendarCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service } from '@/types/database';
+import Image from 'next/image';
 
 export default function ServicesPage() {
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch('/api/services').then((r) => {
-      if (r.data) setServices(r.data as any[]);
+    apiFetch<Service[]>('/api/services').then((r) => {
+      if (r.data) setServices(r.data);
       setLoading(false);
     });
   }, []);
 
-  const categories = ['all', ...new Set(services.map((s) => s.category).filter(Boolean))];
+  const categories = [
+    'all',
+    // Explicit predicate: `filter(Boolean)` does not narrow `string | undefined`
+    ...new Set(services.map((s) => s.category).filter((c): c is string => !!c)),
+  ];
   const filtered = selectedCategory === 'all'
     ? services
     : services.filter((s) => s.category === selectedCategory);
@@ -75,8 +81,22 @@ export default function ServicesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filtered.map((service) => (
               <Card key={service.id} className="group hover:shadow-lg transition-all duration-300 overflow-hidden">
-                <div className="h-44 bg-gradient-to-br from-amber-100 to-amber-50 flex items-center justify-center">
-                  <Scissors className="h-14 w-14 text-amber-600/20 group-hover:text-amber-600/50 transition-colors" />
+                <div className="relative h-44 bg-gradient-to-br from-amber-100 to-amber-50 flex items-center justify-center">
+                  {service.image_url ? (
+                    <Image
+                      src={service.image_url}
+                      alt={service.name}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover"
+                      // Images may come from Supabase Storage or any host an
+                      // older record points at, so they skip the optimiser
+                      // rather than requiring every origin in next.config.
+                      unoptimized
+                    />
+                  ) : (
+                    <Scissors className="h-14 w-14 text-amber-600/20 group-hover:text-amber-600/50 transition-colors" />
+                  )}
                 </div>
                 <CardContent className="p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">

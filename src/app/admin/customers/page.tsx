@@ -6,28 +6,35 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowLeft, Search, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { CustomerWithStats } from '@/types/api';
 import Link from 'next/link';
 
 export default function AdminCustomersPage() {
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<CustomerWithStats[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  const fetchCustomers = async () => {
+  // `search` is read at call time rather than tracked as a dependency so typing
+  // in the box does not refetch — the form submit drives the query.
+  const fetchCustomers = useCallback(async (term: string) => {
     setLoading(true);
-    const q = search ? `?search=${encodeURIComponent(search)}` : '';
-    const res = await apiFetch(`/api/admin/customers${q}`);
-    if (res.data) setCustomers(res.data as any[]);
+    const q = term ? `?search=${encodeURIComponent(term)}` : '';
+    const res = await apiFetch<CustomerWithStats[]>(`/api/admin/customers${q}`);
+    if (res.data) setCustomers(res.data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchCustomers(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await fetchCustomers('');
+    })();
+  }, [fetchCustomers]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchCustomers();
+    void fetchCustomers(search);
   };
 
   return (

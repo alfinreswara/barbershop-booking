@@ -1,18 +1,42 @@
 /**
- * Request validation utilities
+ * Request validation utilities (Zod 4 compatible)
  */
 
 import { z } from 'zod';
-import { ApiError } from '@/types/api';
+import type { ApiError } from '@/types/api';
 
 export class ValidationError extends Error implements ApiError {
-  code = 'VALIDATION_ERROR';
-  details: Record<string, any>;
+  code: string;
+  details: Record<string, unknown>;
 
-  constructor(message: string, details: Record<string, any>) {
+  /**
+   * @param code Machine-readable code the client can branch on. Defaults to
+   * VALIDATION_ERROR; pass a specific one (ACCOUNT_NOT_FOUND, …) when the
+   * caller needs to tell rejections apart rather than just show the message.
+   */
+  constructor(
+    message: string,
+    details: Record<string, unknown>,
+    code = 'VALIDATION_ERROR'
+  ) {
     super(message);
+    this.name = 'ValidationError';
     this.details = details;
+    this.code = code;
   }
+}
+
+function zodFieldErrors(error: z.ZodError): Record<string, string> {
+  // Zod 4 uses `.issues` (`.errors` was removed)
+  const issues = error.issues ?? [];
+  return issues.reduce(
+    (acc, err) => {
+      const path = err.path.length ? err.path.join('.') : '_root';
+      acc[path] = err.message;
+      return acc;
+    },
+    {} as Record<string, string>
+  );
 }
 
 /**
@@ -21,49 +45,27 @@ export class ValidationError extends Error implements ApiError {
  */
 export async function validateRequest<T>(
   body: unknown,
-  schema: z.ZodSchema
+  schema: z.ZodType<T>
 ): Promise<T> {
-  try {
-    return schema.parse(body) as T;
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const fieldErrors = error.errors.reduce(
-        (acc, err) => {
-          const path = err.path.join('.');
-          acc[path] = err.message;
-          return acc;
-        },
-        {} as Record<string, string>
-      );
-      throw new ValidationError('Request validation failed', fieldErrors);
-    }
-    throw error;
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    throw new ValidationError('Request validation failed', zodFieldErrors(result.error));
   }
+  return result.data;
 }
 
 /**
  * Validate query parameters against a Zod schema
  */
 export async function validateQuery<T>(
-  query: Record<string, string | string[]>,
-  schema: z.ZodSchema
+  query: Record<string, string | string[] | undefined>,
+  schema: z.ZodType<T>
 ): Promise<T> {
-  try {
-    return schema.parse(query) as T;
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const fieldErrors = error.errors.reduce(
-        (acc, err) => {
-          const path = err.path.join('.');
-          acc[path] = err.message;
-          return acc;
-        },
-        {} as Record<string, string>
-      );
-      throw new ValidationError('Query validation failed', fieldErrors);
-    }
-    throw error;
+  const result = schema.safeParse(query);
+  if (!result.success) {
+    throw new ValidationError('Query validation failed', zodFieldErrors(result.error));
   }
+  return result.data;
 }
 
 export * from './schemas';

@@ -6,19 +6,37 @@ import { z } from 'zod';
 
 // Auth schemas
 export const registerSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
   password: z.string().min(6, 'Password minimal 6 karakter'),
   full_name: z.string().min(1, 'Nama lengkap wajib diisi'),
   phone: z.string().optional(),
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
   password: z.string().min(1, 'Password wajib diisi'),
 });
 
+/**
+ * Self-service profile edits.
+ *
+ * Deliberately narrow: `role` and `is_active` are absent so they cannot be set
+ * through this endpoint, mirroring the column grants in migration 004. Adding
+ * a field here without widening those grants would fail at the database.
+ */
+export const updateProfileSchema = z.object({
+  full_name: z.string().min(1, 'Nama lengkap wajib diisi').max(100),
+  phone: z
+    .string()
+    .max(20)
+    .regex(/^[0-9+\-\s()]*$/, 'Nomor telepon tidak valid')
+    .optional()
+    .nullable(),
+  avatar_url: z.url().optional().or(z.string().length(0)),
+});
+
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Email tidak valid'),
+  email: z.email('Email tidak valid'),
 });
 
 export const resetPasswordSchema = z.object({
@@ -33,7 +51,7 @@ export const createServiceSchema = z.object({
   price: z.number().positive('Harga harus positif'),
   duration_min: z.number().positive('Durasi harus positif').int(),
   category: z.string().optional(),
-  image_url: z.string().url().optional().or(z.string().length(0)),
+  image_url: z.url().optional().or(z.string().length(0)),
 });
 
 export const updateServiceSchema = createServiceSchema.partial().extend({
@@ -41,10 +59,16 @@ export const updateServiceSchema = createServiceSchema.partial().extend({
 });
 
 // Barber schemas
+// Seconds are optional: the form submits HH:MM but Postgres returns HH:MM:SS,
+// so a schedule loaded from the DB and saved back must still validate.
+const timeOfDay = z
+  .string()
+  .regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Format: HH:MM');
+
 export const barberScheduleSchema = z.object({
   day_of_week: z.number().int().min(0).max(6),
-  start_time: z.string().regex(/^\d{2}:\d{2}$/, 'Format: HH:MM'),
-  end_time: z.string().regex(/^\d{2}:\d{2}$/, 'Format: HH:MM'),
+  start_time: timeOfDay,
+  end_time: timeOfDay,
   is_working: z.boolean(),
 });
 
@@ -52,7 +76,13 @@ export const createBarberSchema = z.object({
   name: z.string().min(1, 'Nama barber wajib diisi').max(100),
   bio: z.string().optional(),
   specialities: z.array(z.string()).optional(),
+  photo_url: z.url().optional().or(z.string().length(0)),
   schedules: z.array(barberScheduleSchema).optional(),
+  // Email of an existing account to operate this barber. The route resolves it
+  // to users.id, stores it as barbers.user_id, and promotes that account to the
+  // `barber` role — without the link, /barber has no way to tell whose
+  // schedule to show. Empty string unlinks.
+  account_email: z.union([z.email('Email tidak valid'), z.literal('')]).optional(),
 });
 
 export const updateBarberSchema = createBarberSchema.partial().extend({
@@ -60,11 +90,18 @@ export const updateBarberSchema = createBarberSchema.partial().extend({
 });
 
 // Booking schemas
+// Accept ISO datetimes with or without milliseconds; also allow offset forms.
+const isoDateTime = z
+  .string()
+  .min(1, 'Waktu wajib diisi')
+  .refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Waktu tidak valid (ISO 8601)' });
+
 export const createBookingSchema = z.object({
   barber_id: z.string().min(1, 'Barber ID wajib diisi'),
+  // 'any' means auto-assign first available barber (handled in route)
   service_ids: z.array(z.string().min(1)).min(1, 'Minimal satu layanan harus dipilih'),
-  start_time: z.string().datetime('Waktu tidak valid'),
-  notes: z.string().optional(),
+  start_time: isoDateTime,
+  notes: z.string().max(1000).optional().nullable(),
 });
 
 export const updateBookingStatusSchema = z.object({
@@ -72,19 +109,29 @@ export const updateBookingStatusSchema = z.object({
 });
 
 export const cancelBookingSchema = z.object({
-  reason: z.string().optional(),
+  reason: z.string().max(500).optional().nullable(),
 });
 
-export const rescheduleBookingSchema = z.object({
-  start_time: z.string().datetime('Waktu tidak valid'),
-});
+// Support both start_time and new_start_time (legacy clients)
+export const rescheduleBookingSchema = z
+  .object({
+    start_time: isoDateTime.optional(),
+    new_start_time: isoDateTime.optional(),
+  })
+  .refine((v) => !!(v.start_time || v.new_start_time), {
+    message: 'start_time wajib diisi',
+    path: ['start_time'],
+  })
+  .transform((v) => ({
+    start_time: (v.start_time || v.new_start_time) as string,
+  }));
 
 // Review schemas
 export const createReviewSchema = z.object({
   booking_id: z.string().min(1, 'Booking ID wajib diisi'),
   rating: z.number().int().min(1).max(5),
   comment: z.string().optional(),
-  photo_urls: z.array(z.string().url()).optional(),
+  photo_urls: z.array(z.url()).optional(),
 });
 
 // Query schemas
@@ -108,3 +155,4 @@ export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type CreateBarberInput = z.infer<typeof createBarberSchema>;
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

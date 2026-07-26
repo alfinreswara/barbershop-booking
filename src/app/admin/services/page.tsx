@@ -4,33 +4,52 @@ import { Navbar } from '@/components/Navbar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeft, Plus, Pencil, Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { Service } from '@/types/database';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { ImageUpload } from '@/components/ImageUpload';
+import Image from 'next/image';
 
-const emptyService = { name: '', description: '', price: '', duration_min: '', category: '', is_active: true, sort_order: 0 };
+/** Price/duration are strings while editing so the inputs stay controlled. */
+type ServiceForm = {
+  name: string;
+  description: string;
+  price: string | number;
+  duration_min: string | number;
+  category: string;
+  image_url: string;
+  is_active: boolean;
+  sort_order: number;
+};
+
+const emptyService: ServiceForm = { name: '', description: '', price: '', duration_min: '', category: '', image_url: '', is_active: true, sort_order: 0 };
 
 export default function AdminServicesPage() {
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<any>(emptyService);
+  const [form, setForm] = useState<ServiceForm>(emptyService);
   const [editId, setEditId] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const fetchServices = async () => {
-    const res = await apiFetch('/api/services');
-    if (res.data) setServices(res.data as any[]);
+  const fetchServices = useCallback(async () => {
+    const res = await apiFetch<Service[]>('/api/services');
+    if (res.data) setServices(res.data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchServices(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await fetchServices();
+    })();
+  }, [fetchServices]);
 
   const handleSave = async () => {
     if (!form.name || !form.price || !form.duration_min) {
@@ -67,7 +86,7 @@ export default function AdminServicesPage() {
     }
   };
 
-  const openEdit = (service: any) => {
+  const openEdit = (service: Service) => {
     setEditId(service.id);
     setForm({
       name: service.name,
@@ -75,6 +94,7 @@ export default function AdminServicesPage() {
       price: service.price,
       duration_min: service.duration_min,
       category: service.category || '',
+      image_url: service.image_url || '',
       is_active: service.is_active,
       sort_order: service.sort_order || 0,
     });
@@ -102,9 +122,34 @@ export default function AdminServicesPage() {
         </div>
 
         <div className="grid gap-4">
+          {loading &&
+            [1, 2, 3].map((i) => (
+              <Card key={i} className="animate-pulse">
+                <CardContent className="p-4 h-20" />
+              </Card>
+            ))}
+          {!loading && services.length === 0 && (
+            <Card>
+              <CardContent className="p-12 text-center text-muted-foreground">
+                Belum ada layanan.
+              </CardContent>
+            </Card>
+          )}
           {services.map((service) => (
             <Card key={service.id} className="hover:shadow-md transition-shadow">
-              <CardContent className="p-4 flex items-center justify-between">
+              <CardContent className="p-4 flex items-center justify-between gap-4">
+                {service.image_url && (
+                  <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-md border">
+                    <Image
+                      src={service.image_url}
+                      alt={service.name}
+                      fill
+                      sizes="80px"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  </div>
+                )}
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold">{service.name}</h3>
@@ -152,6 +197,13 @@ export default function AdminServicesPage() {
                   <Input type="number" value={form.duration_min} onChange={(e) => setForm({ ...form, duration_min: e.target.value })} placeholder="30" />
                 </div>
               </div>
+              <ImageUpload
+                label="Gambar"
+                kind="service"
+                shape="wide"
+                value={form.image_url}
+                onChange={(url) => setForm({ ...form, image_url: url })}
+              />
               <div className="space-y-2">
                 <Label>Kategori</Label>
                 <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Contoh: Potong Rambut" />

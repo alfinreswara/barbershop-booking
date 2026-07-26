@@ -3,7 +3,7 @@
  */
 
 interface LogContext {
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';

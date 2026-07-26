@@ -1,9 +1,9 @@
 # Barbershop Booking - Full Next.js + Supabase Project
 
 ## Tech Stack
-- Next.js 14+ (App Router)
+- Next.js 16 (App Router)
 - TypeScript 5+
-- Tailwind CSS 3+
+- Tailwind CSS v4
 - shadcn/ui
 - Supabase (Auth, Database, Realtime, Storage)
 - n8n webhooks
@@ -12,7 +12,7 @@
 ## Tasks
 
 ### Phase 1: Project Setup
-- [x] Initialize Next.js 14 project
+- [x] Initialize Next.js 16 project
 - [x] Configure Tailwind + shadcn/ui
 - [x] Set up Supabase client
 - [x] Environment variables template
@@ -56,12 +56,18 @@
 
 ### Phase 6: Frontend Pages - Barber
 - [x] Today's Schedule /barber
-- [x] Time Off /barber/time-off
+- [x] Time Off — a tab inside /barber, not a separate /barber/time-off route
+- [x] Link a barber to a login account (Admin → Barber → Email akun barber)
 
 ### Phase 7: Integrations
 - [x] n8n webhook endpoints
 - [x] WhatsApp notification helper
 - [x] Email notification helper
+- [x] Both channels wired into create / cancel / reschedule / complete
+- [x] Scheduled reminders (H-1 and 2 hours) via /api/cron/reminders
+- [x] Automated tests (Vitest, `bun run test`)
+- [x] Image uploads (Supabase Storage, via /api/uploads)
+- [ ] Payment integration
 
 ### Phase 8: Package & Deliver
 - [x] README with deploy instructions

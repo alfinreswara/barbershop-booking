@@ -5,10 +5,12 @@
 
 export interface User {
   id: string;
+  /** Supabase auth.users id — used for session ↔ profile join */
+  auth_id: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
   full_name: string;
-  avatar_url?: string;
+  avatar_url?: string | null;
   role: 'customer' | 'barber' | 'admin';
   is_active: boolean;
   created_at: string;
@@ -76,6 +78,7 @@ export interface Booking {
   notes?: string;
   cancel_reason?: string;
   cancelled_by?: string;
+  reschedule_count: number;
   reminder_h1_sent: boolean;
   reminder_2h_sent: boolean;
   review_sent: boolean;
@@ -87,6 +90,8 @@ export interface BookingService {
   id: string;
   booking_id: string;
   service_id: string;
+  /** Name snapshot taken at booking time — services can be renamed later */
+  service_name: string;
   price: number;
   duration: number; // minutes
   service?: Service; // eager loaded
@@ -144,6 +149,6 @@ export interface NotificationLog {
   channel: 'whatsapp' | 'email' | 'push';
   type: string; // 'booking_confirmed', 'reminder_h1', etc.
   status: 'sent' | 'failed' | 'pending';
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
   sent_at: string;
 }

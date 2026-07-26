@@ -3,9 +3,16 @@ export async function apiFetch<T = unknown>(
   url: string,
   options?: RequestInit
 ): Promise<{ success: boolean; data: T | null; error: { code: string; message: string } | null }> {
+  // FormData must set its own Content-Type so the browser can add the multipart
+  // boundary; forcing application/json here would make the body unparseable.
+  const isFormData = options?.body instanceof FormData;
+
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
     ...options,
+    headers: {
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...options?.headers,
+    },
   });
   return res.json();
 }

@@ -9,15 +9,18 @@ import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiFetch, formatPrice, formatDateTime } from '@/lib/api-client';
+import type { BookingWithRelations } from '@/types/api';
 
 function SuccessContent() {
   const searchParams = useSearchParams();
   const bookingId = searchParams.get('id');
-  const [booking, setBooking] = useState<any>(null);
+  const [booking, setBooking] = useState<BookingWithRelations | null>(null);
 
   useEffect(() => {
     if (bookingId) {
-      apiFetch(`/api/bookings/${bookingId}`).then((r) => r.data && setBooking(r.data));
+      apiFetch<BookingWithRelations>(`/api/bookings/${bookingId}`).then(
+        (r) => r.data && setBooking(r.data)
+      );
     }
   }, [bookingId]);
 

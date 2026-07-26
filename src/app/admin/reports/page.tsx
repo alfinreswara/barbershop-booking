@@ -5,26 +5,35 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft, DollarSign, TrendingUp, BarChart3 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatPrice } from '@/lib/api-client';
+import type { RevenueReportResponse } from '@/types/api';
 import Link from 'next/link';
 
 export default function AdminReportsPage() {
   const [period, setPeriod] = useState('daily');
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<RevenueReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchReport = async () => {
+  const fetchReport = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch(`/api/admin/reports/revenue?period=${period}`);
+    const res = await apiFetch<RevenueReportResponse>(
+      `/api/admin/reports/revenue?period=${period}`
+    );
     if (res.data) setData(res.data);
     setLoading(false);
-  };
+  }, [period]);
 
-  useEffect(() => { fetchReport(); }, [period]);
+  useEffect(() => {
+    void (async () => {
+      await fetchReport();
+    })();
+  }, [fetchReport]);
 
   // Simple bar chart using divs
-  const maxRevenue = data?.chartData ? Math.max(...data.chartData.map((d: any) => d.revenue), 1) : 1;
+  const maxRevenue = data?.chartData
+    ? Math.max(...data.chartData.map((d) => d.revenue), 1)
+    : 1;
 
   return (
     <div className="min-h-screen flex flex-col bg-muted/30">
@@ -83,9 +92,9 @@ export default function AdminReportsPage() {
           <CardContent>
             {loading ? (
               <div className="h-48 bg-muted rounded animate-pulse" />
-            ) : data?.chartData?.length > 0 ? (
+            ) : data?.chartData?.length ? (
               <div className="flex items-end gap-1 h-48 overflow-x-auto">
-                {data.chartData.map((d: any) => (
+                {data.chartData.map((d) => (
                   <div key={d.date} className="flex flex-col items-center flex-1 min-w-[24px]">
                     <div className="text-[10px] text-muted-foreground mb-1 font-mono">
                       {formatPrice(d.revenue)}
@@ -120,7 +129,7 @@ export default function AdminReportsPage() {
                 <p className="text-sm text-muted-foreground">Belum ada data</p>
               ) : (
                 <div className="space-y-3">
-                  {data.topServices.slice(0, 5).map((s: any, i: number) => (
+                  {(data?.topServices ?? []).slice(0, 5).map((s, i) => (
                     <div key={s.name} className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-muted-foreground w-5">{i + 1}</span>
@@ -147,7 +156,7 @@ export default function AdminReportsPage() {
                 <p className="text-sm text-muted-foreground">Belum ada data</p>
               ) : (
                 <div className="space-y-3">
-                  {data.topBarbers.slice(0, 5).map((b: any, i: number) => (
+                  {(data?.topBarbers ?? []).slice(0, 5).map((b, i) => (
                     <div key={b.barber_id} className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-muted-foreground w-5">{i + 1}</span>

@@ -1,32 +1,36 @@
 'use client';
 
 import { Navbar } from '@/components/Navbar';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { ArrowLeft, CheckCircle, X, Play, Eye, Download } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, CheckCircle, X, Play, Download } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, formatPrice, formatDateTime, STATUS_LABELS, STATUS_COLORS } from '@/lib/api-client';
+import type { BookingWithRelations } from '@/types/api';
 import { toast } from 'sonner';
 import Link from 'next/link';
 
 export default function AdminBookingsPage() {
-  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<BookingWithRelations[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const fetchBookings = async () => {
+  const fetchBookings = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch(`/api/bookings?status=${statusFilter}&per_page=100`);
-    if (res.data) setBookings(res.data as any[]);
+    const res = await apiFetch<BookingWithRelations[]>(
+      `/api/bookings?status=${statusFilter}&per_page=100`
+    );
+    if (res.data) setBookings(res.data);
     setLoading(false);
-  };
+  }, [statusFilter]);
 
   useEffect(() => {
-    fetchBookings();
-  }, [statusFilter]);
+    void (async () => {
+      await fetchBookings();
+    })();
+  }, [fetchBookings]);
 
   const updateStatus = async (id: string, status: string) => {
     const res = await apiFetch(`/api/bookings/${id}/status`, {
