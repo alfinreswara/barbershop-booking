@@ -4,6 +4,7 @@
 --   supabase/migrations/001_initial_schema.sql
 --   supabase/migrations/002_prevent_booking_overlap.sql
 --   supabase/migrations/003_fix_rls_recursion.sql
+--   supabase/migrations/004_restrict_user_self_update.sql
 -- Edit those files, then regenerate this one. Do not edit here directly.
 --
 -- Regenerate with:
@@ -516,8 +517,43 @@ CREATE POLICY "Admins can manage all reviews" ON public.reviews FOR ALL
 DROP POLICY IF EXISTS "Admins can view notification logs" ON public.notification_logs;
 CREATE POLICY "Admins can view notification logs" ON public.notification_logs FOR SELECT
   USING (public.is_admin());
+-- =============================================
+-- Stop users from writing privileged columns on their own row
+--
+-- "Users can update own profile" (001) is a ROW-level policy: it proves the
+-- row belongs to the caller, and says nothing about which columns may change.
+-- Postgres RLS cannot express that. So any signed-in customer could run
+--
+--   supabase.from('users').update({ role: 'admin' }).eq('id', myId)
+--
+-- from the browser console with the public anon key and take over /admin.
+-- Verified against a live project: the PATCH returned 200 and the row came
+-- back with the new role.
+--
+-- Column-level privileges are the mechanism that does express it. RLS and
+-- GRANTs are ANDed, so the policy still confines writes to the caller's own
+-- row while these grants confine them to harmless columns.
+--
+-- `role` and `is_active` are deliberately excluded: is_active gates
+-- requireAuth(), so a self-writable flag would let a deactivated account
+-- switch itself back on.
+--
+-- The service-role key used by the API's admin client bypasses both, so
+-- server-side role changes (linking a barber account) keep working.
+-- =============================================
+
+REVOKE UPDATE ON public.users FROM anon, authenticated;
+
+GRANT UPDATE (full_name, phone, avatar_url) ON public.users TO authenticated;
+
+COMMENT ON TABLE public.users IS
+  'Profile rows. Clients may only self-update full_name, phone and avatar_url; role and is_active are service-role only (see 004_restrict_user_self_update.sql).';
 
 -- ========== VERIFY ==========
 SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY 1;
 SELECT conname FROM pg_constraint WHERE conname='bookings_no_overlap';
 SELECT proname FROM pg_proc WHERE proname IN ('booking_has_overlap','is_admin') ORDER BY 1;
+-- Should list exactly full_name, phone, avatar_url:
+SELECT column_name FROM information_schema.column_privileges
+WHERE table_name='users' AND grantee='authenticated' AND privilege_type='UPDATE'
+ORDER BY 1;

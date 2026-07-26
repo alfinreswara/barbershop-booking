@@ -10,7 +10,7 @@ import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { createClient } from '@/lib/supabase/client';
+import { apiFetch } from '@/lib/api-client';
 
 export default function ProfilePage() {
   const { user, refetch } = useAuthContext();
@@ -28,17 +28,19 @@ export default function ProfilePage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('users')
-        .update({ full_name: fullName, phone })
-        .eq('id', user!.id);
+      // Goes through the API rather than writing to `users` directly: the
+      // browser holds the public anon key, and a direct write is only as
+      // narrow as the table's column grants.
+      const res = await apiFetch('/api/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ full_name: fullName, phone }),
+      });
 
-      if (error) {
-        toast.error('Gagal menyimpan perubahan');
-      } else {
+      if (res.success) {
         toast.success('Profil berhasil diperbarui!');
         refetch();
+      } else {
+        toast.error(res.error?.message || 'Gagal menyimpan perubahan');
       }
     } catch {
       toast.error('Terjadi kesalahan');

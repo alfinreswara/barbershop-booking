@@ -17,6 +17,24 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password wajib diisi'),
 });
 
+/**
+ * Self-service profile edits.
+ *
+ * Deliberately narrow: `role` and `is_active` are absent so they cannot be set
+ * through this endpoint, mirroring the column grants in migration 004. Adding
+ * a field here without widening those grants would fail at the database.
+ */
+export const updateProfileSchema = z.object({
+  full_name: z.string().min(1, 'Nama lengkap wajib diisi').max(100),
+  phone: z
+    .string()
+    .max(20)
+    .regex(/^[0-9+\-\s()]*$/, 'Nomor telepon tidak valid')
+    .optional()
+    .nullable(),
+  avatar_url: z.url().optional().or(z.string().length(0)),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.email('Email tidak valid'),
 });
@@ -137,3 +155,4 @@ export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type CreateBarberInput = z.infer<typeof createBarberSchema>;
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

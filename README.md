@@ -91,8 +91,13 @@ Run the migrations on your Supabase project, in order:
    query, including anonymous reads. This routes the check through a
    `SECURITY DEFINER` helper (`public.is_admin()`).
 
+4. `supabase/migrations/004_restrict_user_self_update.sql` — required. RLS is
+   row-level, so the "update own profile" policy let any signed-in user write
+   **any** column on their own row, including `role`. Column-level grants
+   narrow self-service writes to `full_name`, `phone` and `avatar_url`.
+
 For a fresh project you can paste `supabase/FULL_MIGRATE.sql` into the SQL
-Editor instead — it is a generated concatenation of all three files.
+Editor instead — it is a generated concatenation of all four files.
 
 ### 4. Supabase Auth Config
 
