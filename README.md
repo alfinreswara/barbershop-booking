@@ -170,8 +170,9 @@ Every item here has bitten this project at least once, or fails silently.
       `UPDATE public.users SET role = 'admin' WHERE email = '...';`
       Registration always creates a `customer`, and nothing in the UI grants
       the admin role.
-- [ ] **Vercel Hobby is not licensed for commercial use**, and `vercel.json`
-      cron needs a paid plan.
+- [ ] **Schedule the reminder endpoint** from n8n or an external cron service
+      (see Reminders). Vercel Hobby cannot run it hourly.
+- [ ] **Vercel Hobby is not licensed for commercial use.**
 
 ## 📁 Project Structure
 
@@ -248,11 +249,25 @@ is waste, not breakage.
 
 ## ⏰ Reminders
 
-`GET /api/cron/reminders` sends 24-hour and 2-hour reminders. `vercel.json`
-schedules it hourly, and each run covers a one-hour window — if you change the
-cron interval, widen the window in the route to match or bookings will be
-skipped. Already-sent reminders are detected via `notification_logs`, so a
-retried run will not message anyone twice.
+`GET /api/cron/reminders` sends 24-hour and 2-hour reminders. It needs to be
+called **hourly** — each run covers a one-hour window, so a longer interval
+silently skips the bookings that fall between runs. Already-sent reminders are
+detected via `notification_logs`, so a retried or duplicated run will not
+message anyone twice.
+
+There is deliberately no `vercel.json`. Vercel's Hobby plan caps cron jobs at
+once per day and **rejects a more frequent schedule at deploy time**, failing
+the build — which is exactly what happened when an hourly `vercel.json` was
+committed here. Schedule it from outside instead:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://yourdomain.com/api/cron/reminders
+```
+
+- **n8n** — a Schedule trigger every hour, which fits if you already run n8n.
+- **cron-job.org** or any external cron service — free, no plan change.
+- **Vercel Pro** — then add back:
+  `{"crons":[{"path":"/api/cron/reminders","schedule":"0 * * * *"}]}`
 
 The endpoint requires `Authorization: Bearer $CRON_SECRET`. With no secret
 configured it returns 503 rather than running unauthenticated.
